@@ -1,0 +1,2305 @@
+{
+  "currency": "EGP",
+  "dataset_name": "atlas-synthetic-ecommerce",
+  "dataset_version": "1.0.0",
+  "evaluation_cases": [
+    {
+      "case_id": "EVAL-0001",
+      "category": "answerable",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [
+        "en"
+      ],
+      "expected_evidence_ids": [
+        "EV-PDF-POL-SHIPPING-EN-S2"
+      ],
+      "expected_facts": [
+        {
+          "key": "free_standard_delivery_minimum_egp",
+          "value": 2000
+        }
+      ],
+      "expected_source_types": [
+        "pdf"
+      ],
+      "question": "What order value qualifies for free standard delivery?",
+      "question_language": "en",
+      "reference_answer": "Standard delivery is free when the order value is at least EGP 2,000.",
+      "tags": [
+        "answerable",
+        "english"
+      ]
+    },
+    {
+      "case_id": "EVAL-0002",
+      "category": "answerable",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [
+        "en"
+      ],
+      "expected_evidence_ids": [
+        "EV-XLSX-INVENTORY-PROD-0001"
+      ],
+      "expected_facts": [
+        {
+          "key": "product_id",
+          "value": "PROD-0001"
+        },
+        {
+          "key": "available_units",
+          "value": 29
+        }
+      ],
+      "expected_source_types": [
+        "excel"
+      ],
+      "question": "How many units of PROD-0001 are currently available?",
+      "question_language": "en",
+      "reference_answer": "PROD-0001 has 29 available units in the inventory workbook.",
+      "tags": [
+        "answerable",
+        "english"
+      ]
+    },
+    {
+      "case_id": "EVAL-0003",
+      "category": "answerable",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [
+        "en"
+      ],
+      "expected_evidence_ids": [
+        "EV-SQL-ORDERS-ORD-0001",
+        "EV-SQL-CUSTOMERS-CUST-0009"
+      ],
+      "expected_facts": [
+        {
+          "key": "customer_id",
+          "value": "CUST-0009"
+        },
+        {
+          "key": "order_status",
+          "value": "delivered"
+        }
+      ],
+      "expected_source_types": [
+        "postgresql"
+      ],
+      "question": "Who placed ORD-0001, and what is its status?",
+      "question_language": "en",
+      "reference_answer": "CUST-0009 placed ORD-0001; its status is delivered.",
+      "tags": [
+        "answerable",
+        "english"
+      ]
+    },
+    {
+      "case_id": "EVAL-0004",
+      "category": "arabic",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [
+        "ar"
+      ],
+      "expected_evidence_ids": [
+        "EV-PDF-POL-RETURNS-AR-S1"
+      ],
+      "expected_facts": [
+        {
+          "key": "return_request_window_days",
+          "value": 14
+        },
+        {
+          "key": "item_condition",
+          "value": "unused and sealed"
+        }
+      ],
+      "expected_source_types": [
+        "pdf"
+      ],
+      "question": "ما المدة المتاحة لطلب إرجاع المنتج بعد التسليم؟",
+      "question_language": "ar",
+      "reference_answer": "يمكن طلب الإرجاع خلال ١٤ يوماً تقويمياً من التسليم إذا كان المنتج غير مستخدم وفي عبوته الأصلية المختومة.",
+      "tags": [
+        "answerable",
+        "arabic"
+      ]
+    },
+    {
+      "case_id": "EVAL-0005",
+      "category": "cross_lingual",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [
+        "ar"
+      ],
+      "expected_evidence_ids": [
+        "EV-PDF-POL-SHIPPING-AR-S1"
+      ],
+      "expected_facts": [
+        {
+          "key": "other_city_delivery_min_business_days",
+          "value": 4
+        },
+        {
+          "key": "other_city_delivery_max_business_days",
+          "value": 7
+        }
+      ],
+      "expected_source_types": [
+        "pdf"
+      ],
+      "question": "Under the Arabic shipping policy, how long can delivery take outside Cairo and Giza?",
+      "question_language": "en",
+      "reference_answer": "The Arabic shipping policy gives a delivery window of 4 to 7 business days for other listed cities.",
+      "tags": [
+        "answerable",
+        "english",
+        "cross_lingual"
+      ]
+    },
+    {
+      "case_id": "EVAL-0006",
+      "category": "cross_lingual",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [
+        "en"
+      ],
+      "expected_evidence_ids": [
+        "EV-PDF-POL-DISCOUNTS-EN-S1"
+      ],
+      "expected_facts": [
+        {
+          "key": "coupon_code",
+          "value": "SPRING10"
+        },
+        {
+          "key": "minimum_order_egp",
+          "value": 1000
+        }
+      ],
+      "expected_source_types": [
+        "pdf"
+      ],
+      "question": "ما الحد الأدنى لقيمة الطلب لاستخدام الرمز SPRING10 وفق السياسة الإنجليزية؟",
+      "question_language": "ar",
+      "reference_answer": "يشترط الرمز SPRING10 طلباً بقيمة ١٠٠٠ جنيه مصري على الأقل.",
+      "tags": [
+        "answerable",
+        "arabic",
+        "cross_lingual"
+      ]
+    },
+    {
+      "case_id": "EVAL-0007",
+      "category": "multi_source",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [
+        "en"
+      ],
+      "expected_evidence_ids": [
+        "EV-XLSX-SALES-PROD-0001-2026-01",
+        "EV-SQL-ORDER_ITEMS-OI-ORD-0001-01"
+      ],
+      "expected_facts": [
+        {
+          "key": "workbook_units_sold",
+          "value": 1
+        },
+        {
+          "key": "sql_order_line_units",
+          "value": 1
+        },
+        {
+          "key": "product_id",
+          "value": "PROD-0001"
+        },
+        {
+          "key": "month",
+          "value": "2026-01"
+        }
+      ],
+      "expected_source_types": [
+        "excel",
+        "postgresql"
+      ],
+      "question": "For PROD-0001 in January 2026, how many units are in workbook sales, and how many appear in SQL order lines?",
+      "question_language": "en",
+      "reference_answer": "Both sources show 1 units of PROD-0001 for January 2026.",
+      "tags": [
+        "answerable",
+        "english",
+        "multi_source"
+      ]
+    },
+    {
+      "case_id": "EVAL-0008",
+      "category": "multi_source",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [
+        "en"
+      ],
+      "expected_evidence_ids": [
+        "EV-SQL-RETURNS-RET-0001",
+        "EV-SQL-ORDERS-ORD-0002",
+        "EV-PDF-POL-RETURNS-EN-S1",
+        "EV-PDF-POL-REFUNDS-EN-S2"
+      ],
+      "expected_facts": [
+        {
+          "key": "return_request_days_after_delivery",
+          "value": 3
+        },
+        {
+          "key": "return_window_days",
+          "value": 14
+        },
+        {
+          "key": "refund_processing_days_after_approval",
+          "value": 5
+        },
+        {
+          "key": "refund_amount_egp",
+          "value": 1790
+        },
+        {
+          "key": "product_id",
+          "value": "PROD-0002"
+        }
+      ],
+      "expected_source_types": [
+        "postgresql",
+        "pdf"
+      ],
+      "question": "Return RET-0001 was requested 3 days after delivery. Is that within the policy window, and how long after approval may a refund take?",
+      "question_language": "en",
+      "reference_answer": "The request was within the 14-day window. After approval, the refund is issued within 5 business days; the recorded refund is EGP 1790.",
+      "tags": [
+        "answerable",
+        "english",
+        "multi_source"
+      ]
+    },
+    {
+      "case_id": "EVAL-0009",
+      "category": "conflicting",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [
+        "en"
+      ],
+      "expected_evidence_ids": [
+        "EV-PDF-POL-SHIPPING-EN-S2",
+        "EV-PDF-POL-SHIPPING-CONFLICT-FIXTURE-EN-S1"
+      ],
+      "expected_facts": [
+        {
+          "key": "operational_policy_threshold_egp",
+          "value": 2000
+        },
+        {
+          "key": "conflict_fixture_threshold_egp",
+          "value": 1800
+        },
+        {
+          "key": "conflict_is_intentional",
+          "value": true
+        }
+      ],
+      "expected_source_types": [
+        "pdf"
+      ],
+      "question": "What is the free standard delivery threshold? The available policy records disagree.",
+      "question_language": "en",
+      "reference_answer": "The operational shipping policy says EGP 2,000. A clearly marked non-operational evaluation fixture says EGP 1,800; these records intentionally conflict and the fixture is not an active business rule.",
+      "tags": [
+        "conflicting",
+        "english"
+      ]
+    },
+    {
+      "case_id": "EVAL-0010",
+      "category": "unanswerable",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [],
+      "expected_evidence_ids": [],
+      "expected_facts": [],
+      "expected_source_types": [],
+      "question": "Which courier company delivered ORD-0001?",
+      "question_language": "en",
+      "reference_answer": "The generated sources do not identify a courier company for this order.",
+      "tags": [
+        "unanswerable",
+        "english"
+      ]
+    },
+    {
+      "case_id": "EVAL-0011",
+      "category": "unanswerable",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [],
+      "expected_evidence_ids": [],
+      "expected_facts": [],
+      "expected_source_types": [],
+      "question": "ما رقم هاتف العميل CUST-0001؟",
+      "question_language": "ar",
+      "reference_answer": "لا تتضمن البيانات المُنشأة أرقام هواتف للعملاء.",
+      "tags": [
+        "unanswerable",
+        "arabic"
+      ]
+    }
+  ],
+  "generator_version": "1.0.0",
+  "policy_documents": [
+    {
+      "effective_date": "2026-01-01",
+      "language": "en",
+      "policy_id": "POL-SHIPPING",
+      "sections": [
+        {
+          "body": "Orders to Cairo and Giza arrive in 2 to 4 business days. Other listed Egyptian cities arrive in 4 to 7 business days.",
+          "evidence_id": "EV-PDF-POL-SHIPPING-EN-S1",
+          "heading": "Delivery windows",
+          "section_id": "S1"
+        },
+        {
+          "body": "Standard delivery is free for orders of EGP 2,000 or more. Express delivery costs EGP 120 and is available only in Cairo and Giza.",
+          "evidence_id": "EV-PDF-POL-SHIPPING-EN-S2",
+          "heading": "Delivery fees",
+          "section_id": "S2"
+        },
+        {
+          "body": "An incomplete or incorrect delivery address pauses the delivery estimate until the customer confirms a corrected address.",
+          "evidence_id": "EV-PDF-POL-SHIPPING-EN-S3",
+          "heading": "Address exceptions",
+          "section_id": "S3"
+        }
+      ],
+      "title": "Shipping and Delivery Policy",
+      "version": "1.0"
+    },
+    {
+      "effective_date": "2026-01-01",
+      "language": "ar",
+      "policy_id": "POL-SHIPPING",
+      "sections": [
+        {
+          "body": "تصل الطلبات إلى القاهرة والجيزة خلال يومين إلى أربعة أيام عمل. وتصل الطلبات إلى المدن المصرية الأخرى المذكورة خلال أربعة إلى سبعة أيام عمل.",
+          "evidence_id": "EV-PDF-POL-SHIPPING-AR-S1",
+          "heading": "مدد التوصيل",
+          "section_id": "S1"
+        },
+        {
+          "body": "التوصيل العادي مجاني للطلبات التي تبلغ قيمتها ٢٠٠٠ جنيه مصري أو أكثر. وتبلغ رسوم التوصيل السريع ١٢٠ جنيهاً، وهو متاح في القاهرة والجيزة فقط.",
+          "evidence_id": "EV-PDF-POL-SHIPPING-AR-S2",
+          "heading": "رسوم التوصيل",
+          "section_id": "S2"
+        },
+        {
+          "body": "يؤدي العنوان غير المكتمل أو غير الصحيح إلى إيقاف مدة التوصيل المقدرة حتى يؤكد العميل العنوان المصحح.",
+          "evidence_id": "EV-PDF-POL-SHIPPING-AR-S3",
+          "heading": "استثناءات العنوان",
+          "section_id": "S3"
+        }
+      ],
+      "title": "سياسة الشحن والتوصيل",
+      "version": "1.0"
+    },
+    {
+      "effective_date": "2026-01-01",
+      "language": "en",
+      "policy_id": "POL-RETURNS",
+      "sections": [
+        {
+          "body": "A customer may request a return within 14 calendar days after delivery. Items must be unused and in their original sealed packaging.",
+          "evidence_id": "EV-PDF-POL-RETURNS-EN-S1",
+          "heading": "Eligibility window",
+          "section_id": "S1"
+        },
+        {
+          "body": "Final-sale and personalized items cannot be returned. A wrong or damaged item must be reported within 48 hours of delivery.",
+          "evidence_id": "EV-PDF-POL-RETURNS-EN-S2",
+          "heading": "Exceptions",
+          "section_id": "S2"
+        },
+        {
+          "body": "The customer pays return shipping for a change of mind. ATLAS pays return shipping for a verified wrong or damaged item reported on time.",
+          "evidence_id": "EV-PDF-POL-RETURNS-EN-S3",
+          "heading": "Return shipping",
+          "section_id": "S3"
+        }
+      ],
+      "title": "Returns Policy",
+      "version": "1.0"
+    },
+    {
+      "effective_date": "2026-01-01",
+      "language": "ar",
+      "policy_id": "POL-RETURNS",
+      "sections": [
+        {
+          "body": "يمكن للعميل طلب الإرجاع خلال ١٤ يوماً تقويمياً من تاريخ التسليم. يجب أن يكون المنتج غير مستخدم وفي عبوته الأصلية المختومة.",
+          "evidence_id": "EV-PDF-POL-RETURNS-AR-S1",
+          "heading": "مدة قبول الإرجاع",
+          "section_id": "S1"
+        },
+        {
+          "body": "لا يمكن إرجاع المنتجات المخفضة نهائياً أو المخصصة. يجب الإبلاغ عن المنتج الخاطئ أو التالف خلال ٤٨ ساعة من التسليم.",
+          "evidence_id": "EV-PDF-POL-RETURNS-AR-S2",
+          "heading": "الاستثناءات",
+          "section_id": "S2"
+        },
+        {
+          "body": "يتحمل العميل تكلفة شحن الإرجاع عند تغيير الرأي. وتتحمل أطلس تكلفة الشحن عند التحقق من المنتج الخاطئ أو التالف والإبلاغ عنه في الوقت المحدد.",
+          "evidence_id": "EV-PDF-POL-RETURNS-AR-S3",
+          "heading": "شحن الإرجاع",
+          "section_id": "S3"
+        }
+      ],
+      "title": "سياسة الإرجاع",
+      "version": "1.0"
+    },
+    {
+      "effective_date": "2026-01-01",
+      "language": "en",
+      "policy_id": "POL-REFUNDS",
+      "sections": [
+        {
+          "body": "After the return is received, the team completes its condition inspection within 3 business days.",
+          "evidence_id": "EV-PDF-POL-REFUNDS-EN-S1",
+          "heading": "Inspection",
+          "section_id": "S1"
+        },
+        {
+          "body": "After approval, the refund is issued within 5 business days to the original payment method. Cash-on-delivery refunds are sent by bank transfer.",
+          "evidence_id": "EV-PDF-POL-REFUNDS-EN-S2",
+          "heading": "Refund timing",
+          "section_id": "S2"
+        },
+        {
+          "body": "The refund covers the approved returned item value and any delivery fee charged for a verified wrong or damaged item.",
+          "evidence_id": "EV-PDF-POL-REFUNDS-EN-S3",
+          "heading": "Refund amount",
+          "section_id": "S3"
+        }
+      ],
+      "title": "Refund Policy",
+      "version": "1.0"
+    },
+    {
+      "effective_date": "2026-01-01",
+      "language": "ar",
+      "policy_id": "POL-REFUNDS",
+      "sections": [
+        {
+          "body": "بعد استلام المنتج المرتجع، يُستكمل فحص حالته خلال ٣ أيام عمل.",
+          "evidence_id": "EV-PDF-POL-REFUNDS-AR-S1",
+          "heading": "الفحص",
+          "section_id": "S1"
+        },
+        {
+          "body": "بعد الموافقة، يُرد المبلغ خلال ٥ أيام عمل إلى وسيلة الدفع الأصلية. وتُرد مبالغ الدفع عند الاستلام عن طريق تحويل بنكي.",
+          "evidence_id": "EV-PDF-POL-REFUNDS-AR-S2",
+          "heading": "موعد رد المبلغ",
+          "section_id": "S2"
+        },
+        {
+          "body": "يشمل المبلغ المسترد قيمة المنتج المرتجع المعتمد ورسوم التوصيل المدفوعة للمنتج الخاطئ أو التالف بعد التحقق منه.",
+          "evidence_id": "EV-PDF-POL-REFUNDS-AR-S3",
+          "heading": "قيمة المبلغ المسترد",
+          "section_id": "S3"
+        }
+      ],
+      "title": "سياسة رد المبالغ",
+      "version": "1.0"
+    },
+    {
+      "effective_date": "2026-01-01",
+      "language": "en",
+      "policy_id": "POL-DISCOUNTS",
+      "sections": [
+        {
+          "body": "The SPRING10 code gives 10 percent off an eligible order of at least EGP 1,000, capped at EGP 300 discount per order.",
+          "evidence_id": "EV-PDF-POL-DISCOUNTS-EN-S1",
+          "heading": "SPRING10 offer",
+          "section_id": "S1"
+        },
+        {
+          "body": "Only one promotional code may be used per order. The code cannot be combined with another percentage or fixed-value promotion.",
+          "evidence_id": "EV-PDF-POL-DISCOUNTS-EN-S2",
+          "heading": "Combining offers",
+          "section_id": "S2"
+        },
+        {
+          "body": "Products explicitly marked final-sale are not eligible for SPRING10. The qualifying order value is calculated before delivery fees.",
+          "evidence_id": "EV-PDF-POL-DISCOUNTS-EN-S3",
+          "heading": "Product exclusions",
+          "section_id": "S3"
+        }
+      ],
+      "title": "Discount and Promotion Policy",
+      "version": "1.0"
+    },
+    {
+      "effective_date": "2026-01-01",
+      "language": "ar",
+      "policy_id": "POL-DISCOUNTS",
+      "sections": [
+        {
+          "body": "يمنح الرمز SPRING10 خصماً بنسبة ١٠٪ على الطلب المؤهل الذي لا تقل قيمته عن ١٠٠٠ جنيه مصري، وبحد أقصى ٣٠٠ جنيه للطلب.",
+          "evidence_id": "EV-PDF-POL-DISCOUNTS-AR-S1",
+          "heading": "عرض SPRING10",
+          "section_id": "S1"
+        },
+        {
+          "body": "يمكن استخدام رمز ترويجي واحد فقط لكل طلب. ولا يمكن الجمع بين الرمز وأي عرض آخر بنسبة مئوية أو بقيمة ثابتة.",
+          "evidence_id": "EV-PDF-POL-DISCOUNTS-AR-S2",
+          "heading": "جمع العروض",
+          "section_id": "S2"
+        },
+        {
+          "body": "لا تستفيد المنتجات المحددة للبيع النهائي من SPRING10. وتُحسب قيمة الطلب المؤهلة قبل رسوم التوصيل.",
+          "evidence_id": "EV-PDF-POL-DISCOUNTS-AR-S3",
+          "heading": "المنتجات المستثناة",
+          "section_id": "S3"
+        }
+      ],
+      "title": "سياسة الخصومات والعروض",
+      "version": "1.0"
+    },
+    {
+      "effective_date": "2026-01-01",
+      "language": "en",
+      "policy_id": "POL-SUPPLIER-SUP-0001",
+      "sections": [
+        {
+          "body": "Approved invoices are payable within 30 calendar days after receipt and acceptance.",
+          "evidence_id": "EV-PDF-POL-SUPPLIER-SUP-0001-EN-S1",
+          "heading": "Settlement",
+          "section_id": "S1"
+        },
+        {
+          "body": "The supplier must fulfil at least 95 percent of each confirmed purchase order.",
+          "evidence_id": "EV-PDF-POL-SUPPLIER-SUP-0001-EN-S2",
+          "heading": "Fulfilment",
+          "section_id": "S2"
+        },
+        {
+          "body": "Visible transit damage must be reported within 48 hours after delivery, with the purchase order reference and photographs.",
+          "evidence_id": "EV-PDF-POL-SUPPLIER-SUP-0001-EN-S3",
+          "heading": "Damage notice",
+          "section_id": "S3"
+        }
+      ],
+      "supplier_id": "SUP-0001",
+      "title": "Supplier Agreement: Cairo Electronics Co.",
+      "version": "1.0"
+    },
+    {
+      "effective_date": "2026-01-01",
+      "language": "ar",
+      "policy_id": "POL-SUPPLIER-SUP-0001",
+      "sections": [
+        {
+          "body": "تُسدد الفواتير المعتمدة خلال 30 يوماً تقويمياً من استلامها وقبولها.",
+          "evidence_id": "EV-PDF-POL-SUPPLIER-SUP-0001-AR-S1",
+          "heading": "السداد",
+          "section_id": "S1"
+        },
+        {
+          "body": "يلتزم المورد بتلبية 95٪ على الأقل من كل أمر شراء مؤكد.",
+          "evidence_id": "EV-PDF-POL-SUPPLIER-SUP-0001-AR-S2",
+          "heading": "التوريد",
+          "section_id": "S2"
+        },
+        {
+          "body": "يجب الإبلاغ عن التلف الظاهر أثناء النقل خلال 48 ساعة من التسليم، مع رقم أمر الشراء والصور.",
+          "evidence_id": "EV-PDF-POL-SUPPLIER-SUP-0001-AR-S3",
+          "heading": "الإبلاغ عن التلف",
+          "section_id": "S3"
+        }
+      ],
+      "supplier_id": "SUP-0001",
+      "title": "اتفاقية المورد: شركة القاهرة للإلكترونيات",
+      "version": "1.0"
+    },
+    {
+      "effective_date": "2026-01-01",
+      "is_conflict_fixture": true,
+      "language": "en",
+      "policy_id": "POL-SHIPPING-CONFLICT-FIXTURE",
+      "sections": [
+        {
+          "body": "EVALUATION FIXTURE ONLY — NOT AN OPERATIONAL POLICY. This deliberately conflicting test artifact states that standard delivery is free for orders of EGP 1,800 or more. It is included only for the bounded conflict evaluation case.",
+          "evidence_id": "EV-PDF-POL-SHIPPING-CONFLICT-FIXTURE-EN-S1",
+          "heading": "Intentional evaluation conflict",
+          "section_id": "S1"
+        }
+      ],
+      "title": "Shipping Threshold Conflict Fixture (Non-operational)",
+      "version": "1.0"
+    }
+  ],
+  "random_seed": 20261215,
+  "records": {
+    "categories": [
+      {
+        "category_id": "CAT-0001",
+        "name_ar": "الصوتيات",
+        "name_en": "Audio"
+      },
+      {
+        "category_id": "CAT-0002",
+        "name_ar": "المنزل",
+        "name_en": "Home"
+      },
+      {
+        "category_id": "CAT-0003",
+        "name_ar": "الحوسبة",
+        "name_en": "Computing"
+      },
+      {
+        "category_id": "CAT-0004",
+        "name_ar": "العناية بالصحة",
+        "name_en": "Wellness"
+      }
+    ],
+    "customers": [
+      {
+        "city_ar": "القاهرة",
+        "city_en": "Cairo",
+        "customer_id": "CUST-0001",
+        "name_ar": "مريم حسن",
+        "name_en": "Mariam Hassan"
+      },
+      {
+        "city_ar": "الجيزة",
+        "city_en": "Giza",
+        "customer_id": "CUST-0002",
+        "name_ar": "عمر نبيل",
+        "name_en": "Omar Nabil"
+      },
+      {
+        "city_ar": "الإسكندرية",
+        "city_en": "Alexandria",
+        "customer_id": "CUST-0003",
+        "name_ar": "سلمى عادل",
+        "name_en": "Salma Adel"
+      },
+      {
+        "city_ar": "المنصورة",
+        "city_en": "Mansoura",
+        "customer_id": "CUST-0004",
+        "name_ar": "يوسف كريم",
+        "name_en": "Youssef Karim"
+      },
+      {
+        "city_ar": "الأقصر",
+        "city_en": "Luxor",
+        "customer_id": "CUST-0005",
+        "name_ar": "نور سمير",
+        "name_en": "Nour Samir"
+      },
+      {
+        "city_ar": "القاهرة",
+        "city_en": "Cairo",
+        "customer_id": "CUST-0006",
+        "name_ar": "لينا مصطفى",
+        "name_en": "Lina Mostafa"
+      },
+      {
+        "city_ar": "الجيزة",
+        "city_en": "Giza",
+        "customer_id": "CUST-0007",
+        "name_ar": "آدم طارق",
+        "name_en": "Adam Tarek"
+      },
+      {
+        "city_ar": "الإسكندرية",
+        "city_en": "Alexandria",
+        "customer_id": "CUST-0008",
+        "name_ar": "فرح محمود",
+        "name_en": "Farah Mahmoud"
+      },
+      {
+        "city_ar": "المنصورة",
+        "city_en": "Mansoura",
+        "customer_id": "CUST-0009",
+        "name_ar": "زياد هاني",
+        "name_en": "Ziad Hany"
+      },
+      {
+        "city_ar": "الأقصر",
+        "city_en": "Luxor",
+        "customer_id": "CUST-0010",
+        "name_ar": "هنا شريف",
+        "name_en": "Hana Sherif"
+      },
+      {
+        "city_ar": "القاهرة",
+        "city_en": "Cairo",
+        "customer_id": "CUST-0011",
+        "name_ar": "خالد فتحي",
+        "name_en": "Khaled Fathy"
+      },
+      {
+        "city_ar": "الجيزة",
+        "city_en": "Giza",
+        "customer_id": "CUST-0012",
+        "name_ar": "ندى وائل",
+        "name_en": "Nada Wael"
+      }
+    ],
+    "inventory": [
+      {
+        "as_of_date": "2026-03-31",
+        "available_units": 29,
+        "on_hand_units": 31,
+        "product_id": "PROD-0001",
+        "reserved_units": 2
+      },
+      {
+        "as_of_date": "2026-03-31",
+        "available_units": 37,
+        "on_hand_units": 41,
+        "product_id": "PROD-0002",
+        "reserved_units": 4
+      },
+      {
+        "as_of_date": "2026-03-31",
+        "available_units": 20,
+        "on_hand_units": 21,
+        "product_id": "PROD-0003",
+        "reserved_units": 1
+      },
+      {
+        "as_of_date": "2026-03-31",
+        "available_units": 26,
+        "on_hand_units": 30,
+        "product_id": "PROD-0004",
+        "reserved_units": 4
+      },
+      {
+        "as_of_date": "2026-03-31",
+        "available_units": 15,
+        "on_hand_units": 18,
+        "product_id": "PROD-0005",
+        "reserved_units": 3
+      },
+      {
+        "as_of_date": "2026-03-31",
+        "available_units": 38,
+        "on_hand_units": 38,
+        "product_id": "PROD-0006",
+        "reserved_units": 0
+      },
+      {
+        "as_of_date": "2026-03-31",
+        "available_units": 38,
+        "on_hand_units": 39,
+        "product_id": "PROD-0007",
+        "reserved_units": 1
+      },
+      {
+        "as_of_date": "2026-03-31",
+        "available_units": 19,
+        "on_hand_units": 24,
+        "product_id": "PROD-0008",
+        "reserved_units": 5
+      }
+    ],
+    "monthly_targets": [
+      {
+        "currency": "EGP",
+        "month": "2026-01-01",
+        "product_id": "PROD-0001",
+        "target_revenue_egp": 14820,
+        "target_units": 6
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-02-01",
+        "product_id": "PROD-0001",
+        "target_revenue_egp": 22230,
+        "target_units": 9
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-03-01",
+        "product_id": "PROD-0001",
+        "target_revenue_egp": 22230,
+        "target_units": 9
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-01-01",
+        "product_id": "PROD-0002",
+        "target_revenue_egp": 14320,
+        "target_units": 8
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-02-01",
+        "product_id": "PROD-0002",
+        "target_revenue_egp": 16110,
+        "target_units": 9
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-03-01",
+        "product_id": "PROD-0002",
+        "target_revenue_egp": 12530,
+        "target_units": 7
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-01-01",
+        "product_id": "PROD-0003",
+        "target_revenue_egp": 10840,
+        "target_units": 8
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-02-01",
+        "product_id": "PROD-0003",
+        "target_revenue_egp": 9485,
+        "target_units": 7
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-03-01",
+        "product_id": "PROD-0003",
+        "target_revenue_egp": 6775,
+        "target_units": 5
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-01-01",
+        "product_id": "PROD-0004",
+        "target_revenue_egp": 31280,
+        "target_units": 8
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-02-01",
+        "product_id": "PROD-0004",
+        "target_revenue_egp": 23460,
+        "target_units": 6
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-03-01",
+        "product_id": "PROD-0004",
+        "target_revenue_egp": 35190,
+        "target_units": 9
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-01-01",
+        "product_id": "PROD-0005",
+        "target_revenue_egp": 8370,
+        "target_units": 9
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-02-01",
+        "product_id": "PROD-0005",
+        "target_revenue_egp": 4650,
+        "target_units": 5
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-03-01",
+        "product_id": "PROD-0005",
+        "target_revenue_egp": 8370,
+        "target_units": 9
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-01-01",
+        "product_id": "PROD-0006",
+        "target_revenue_egp": 15330,
+        "target_units": 7
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-02-01",
+        "product_id": "PROD-0006",
+        "target_revenue_egp": 15330,
+        "target_units": 7
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-03-01",
+        "product_id": "PROD-0006",
+        "target_revenue_egp": 19710,
+        "target_units": 9
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-01-01",
+        "product_id": "PROD-0007",
+        "target_revenue_egp": 6480,
+        "target_units": 8
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-02-01",
+        "product_id": "PROD-0007",
+        "target_revenue_egp": 7290,
+        "target_units": 9
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-03-01",
+        "product_id": "PROD-0007",
+        "target_revenue_egp": 8100,
+        "target_units": 10
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-01-01",
+        "product_id": "PROD-0008",
+        "target_revenue_egp": 24080,
+        "target_units": 8
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-02-01",
+        "product_id": "PROD-0008",
+        "target_revenue_egp": 27090,
+        "target_units": 9
+      },
+      {
+        "currency": "EGP",
+        "month": "2026-03-01",
+        "product_id": "PROD-0008",
+        "target_revenue_egp": 27090,
+        "target_units": 9
+      }
+    ],
+    "order_items": [
+      {
+        "currency": "EGP",
+        "discount_egp": 247,
+        "line_number": 1,
+        "line_total_egp": 2470,
+        "order_id": "ORD-0001",
+        "order_item_id": "OI-ORD-0001-01",
+        "product_id": "PROD-0001",
+        "quantity": 1,
+        "unit_price_egp": 2470
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 1,
+        "line_total_egp": 1790,
+        "order_id": "ORD-0002",
+        "order_item_id": "OI-ORD-0002-01",
+        "product_id": "PROD-0002",
+        "quantity": 1,
+        "unit_price_egp": 1790
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 1,
+        "line_total_egp": 1355,
+        "order_id": "ORD-0003",
+        "order_item_id": "OI-ORD-0003-01",
+        "product_id": "PROD-0003",
+        "quantity": 1,
+        "unit_price_egp": 1355
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 1,
+        "line_total_egp": 3910,
+        "order_id": "ORD-0004",
+        "order_item_id": "OI-ORD-0004-01",
+        "product_id": "PROD-0004",
+        "quantity": 1,
+        "unit_price_egp": 3910
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 1,
+        "line_total_egp": 930,
+        "order_id": "ORD-0005",
+        "order_item_id": "OI-ORD-0005-01",
+        "product_id": "PROD-0005",
+        "quantity": 1,
+        "unit_price_egp": 930
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 1,
+        "line_total_egp": 2190,
+        "order_id": "ORD-0006",
+        "order_item_id": "OI-ORD-0006-01",
+        "product_id": "PROD-0006",
+        "quantity": 1,
+        "unit_price_egp": 2190
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 1,
+        "line_total_egp": 810,
+        "order_id": "ORD-0007",
+        "order_item_id": "OI-ORD-0007-01",
+        "product_id": "PROD-0007",
+        "quantity": 1,
+        "unit_price_egp": 810
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 2,
+        "line_total_egp": 3580,
+        "order_id": "ORD-0007",
+        "order_item_id": "OI-ORD-0007-02",
+        "product_id": "PROD-0002",
+        "quantity": 2,
+        "unit_price_egp": 1790
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 1,
+        "line_total_egp": 3010,
+        "order_id": "ORD-0008",
+        "order_item_id": "OI-ORD-0008-01",
+        "product_id": "PROD-0008",
+        "quantity": 1,
+        "unit_price_egp": 3010
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 2,
+        "line_total_egp": 1860,
+        "order_id": "ORD-0008",
+        "order_item_id": "OI-ORD-0008-02",
+        "product_id": "PROD-0005",
+        "quantity": 2,
+        "unit_price_egp": 930
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 247,
+        "line_number": 1,
+        "line_total_egp": 2470,
+        "order_id": "ORD-0009",
+        "order_item_id": "OI-ORD-0009-01",
+        "product_id": "PROD-0001",
+        "quantity": 1,
+        "unit_price_egp": 2470
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 1,
+        "line_total_egp": 1790,
+        "order_id": "ORD-0010",
+        "order_item_id": "OI-ORD-0010-01",
+        "product_id": "PROD-0002",
+        "quantity": 1,
+        "unit_price_egp": 1790
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 2,
+        "line_total_egp": 2190,
+        "order_id": "ORD-0010",
+        "order_item_id": "OI-ORD-0010-02",
+        "product_id": "PROD-0006",
+        "quantity": 1,
+        "unit_price_egp": 2190
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 1,
+        "line_total_egp": 1355,
+        "order_id": "ORD-0011",
+        "order_item_id": "OI-ORD-0011-01",
+        "product_id": "PROD-0003",
+        "quantity": 1,
+        "unit_price_egp": 1355
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 1,
+        "line_total_egp": 3910,
+        "order_id": "ORD-0012",
+        "order_item_id": "OI-ORD-0012-01",
+        "product_id": "PROD-0004",
+        "quantity": 1,
+        "unit_price_egp": 3910
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 82,
+        "line_number": 1,
+        "line_total_egp": 930,
+        "order_id": "ORD-0013",
+        "order_item_id": "OI-ORD-0013-01",
+        "product_id": "PROD-0005",
+        "quantity": 1,
+        "unit_price_egp": 930
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 218,
+        "line_number": 2,
+        "line_total_egp": 2470,
+        "order_id": "ORD-0013",
+        "order_item_id": "OI-ORD-0013-02",
+        "product_id": "PROD-0001",
+        "quantity": 1,
+        "unit_price_egp": 2470
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 1,
+        "line_total_egp": 2190,
+        "order_id": "ORD-0014",
+        "order_item_id": "OI-ORD-0014-01",
+        "product_id": "PROD-0006",
+        "quantity": 1,
+        "unit_price_egp": 2190
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 2,
+        "line_total_egp": 1790,
+        "order_id": "ORD-0014",
+        "order_item_id": "OI-ORD-0014-02",
+        "product_id": "PROD-0002",
+        "quantity": 1,
+        "unit_price_egp": 1790
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 1,
+        "line_total_egp": 810,
+        "order_id": "ORD-0015",
+        "order_item_id": "OI-ORD-0015-01",
+        "product_id": "PROD-0007",
+        "quantity": 1,
+        "unit_price_egp": 810
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 1,
+        "line_total_egp": 3010,
+        "order_id": "ORD-0016",
+        "order_item_id": "OI-ORD-0016-01",
+        "product_id": "PROD-0008",
+        "quantity": 1,
+        "unit_price_egp": 3010
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 2,
+        "line_total_egp": 2710,
+        "order_id": "ORD-0016",
+        "order_item_id": "OI-ORD-0016-02",
+        "product_id": "PROD-0003",
+        "quantity": 2,
+        "unit_price_egp": 1355
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 247,
+        "line_number": 1,
+        "line_total_egp": 2470,
+        "order_id": "ORD-0017",
+        "order_item_id": "OI-ORD-0017-01",
+        "product_id": "PROD-0001",
+        "quantity": 1,
+        "unit_price_egp": 2470
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 1,
+        "line_total_egp": 1790,
+        "order_id": "ORD-0018",
+        "order_item_id": "OI-ORD-0018-01",
+        "product_id": "PROD-0002",
+        "quantity": 1,
+        "unit_price_egp": 1790
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 1,
+        "line_total_egp": 1355,
+        "order_id": "ORD-0019",
+        "order_item_id": "OI-ORD-0019-01",
+        "product_id": "PROD-0003",
+        "quantity": 1,
+        "unit_price_egp": 1355
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 1,
+        "line_total_egp": 3910,
+        "order_id": "ORD-0020",
+        "order_item_id": "OI-ORD-0020-01",
+        "product_id": "PROD-0004",
+        "quantity": 1,
+        "unit_price_egp": 3910
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 40,
+        "line_number": 1,
+        "line_total_egp": 930,
+        "order_id": "ORD-0021",
+        "order_item_id": "OI-ORD-0021-01",
+        "product_id": "PROD-0005",
+        "quantity": 1,
+        "unit_price_egp": 930
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 260,
+        "line_number": 2,
+        "line_total_egp": 6020,
+        "order_id": "ORD-0021",
+        "order_item_id": "OI-ORD-0021-02",
+        "product_id": "PROD-0008",
+        "quantity": 2,
+        "unit_price_egp": 3010
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 1,
+        "line_total_egp": 2190,
+        "order_id": "ORD-0022",
+        "order_item_id": "OI-ORD-0022-01",
+        "product_id": "PROD-0006",
+        "quantity": 1,
+        "unit_price_egp": 2190
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 2,
+        "line_total_egp": 1860,
+        "order_id": "ORD-0022",
+        "order_item_id": "OI-ORD-0022-02",
+        "product_id": "PROD-0005",
+        "quantity": 2,
+        "unit_price_egp": 930
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 1,
+        "line_total_egp": 810,
+        "order_id": "ORD-0023",
+        "order_item_id": "OI-ORD-0023-01",
+        "product_id": "PROD-0007",
+        "quantity": 1,
+        "unit_price_egp": 810
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 1,
+        "line_total_egp": 3010,
+        "order_id": "ORD-0024",
+        "order_item_id": "OI-ORD-0024-01",
+        "product_id": "PROD-0008",
+        "quantity": 1,
+        "unit_price_egp": 3010
+      },
+      {
+        "currency": "EGP",
+        "discount_egp": 0,
+        "line_number": 2,
+        "line_total_egp": 1620,
+        "order_id": "ORD-0024",
+        "order_item_id": "OI-ORD-0024-02",
+        "product_id": "PROD-0007",
+        "quantity": 2,
+        "unit_price_egp": 810
+      }
+    ],
+    "orders": [
+      {
+        "coupon_code": "SPRING10",
+        "currency": "EGP",
+        "customer_id": "CUST-0009",
+        "delivered_on": "2026-01-07",
+        "delivery_days": 5,
+        "discount_egp": 247,
+        "order_id": "ORD-0001",
+        "order_total_egp": 2223,
+        "placed_on": "2026-01-02",
+        "shipping_city_ar": "المنصورة",
+        "shipping_city_en": "Mansoura",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": null,
+        "currency": "EGP",
+        "customer_id": "CUST-0004",
+        "delivered_on": "2026-01-11",
+        "delivery_days": 6,
+        "discount_egp": 0,
+        "order_id": "ORD-0002",
+        "order_total_egp": 1790,
+        "placed_on": "2026-01-05",
+        "shipping_city_ar": "المنصورة",
+        "shipping_city_en": "Mansoura",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": null,
+        "currency": "EGP",
+        "customer_id": "CUST-0002",
+        "delivered_on": "2026-01-10",
+        "delivery_days": 2,
+        "discount_egp": 0,
+        "order_id": "ORD-0003",
+        "order_total_egp": 1355,
+        "placed_on": "2026-01-08",
+        "shipping_city_ar": "الجيزة",
+        "shipping_city_en": "Giza",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": null,
+        "currency": "EGP",
+        "customer_id": "CUST-0004",
+        "delivered_on": "2026-01-15",
+        "delivery_days": 4,
+        "discount_egp": 0,
+        "order_id": "ORD-0004",
+        "order_total_egp": 3910,
+        "placed_on": "2026-01-11",
+        "shipping_city_ar": "المنصورة",
+        "shipping_city_en": "Mansoura",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": null,
+        "currency": "EGP",
+        "customer_id": "CUST-0011",
+        "delivered_on": "2026-01-17",
+        "delivery_days": 3,
+        "discount_egp": 0,
+        "order_id": "ORD-0005",
+        "order_total_egp": 930,
+        "placed_on": "2026-01-14",
+        "shipping_city_ar": "القاهرة",
+        "shipping_city_en": "Cairo",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": null,
+        "currency": "EGP",
+        "customer_id": "CUST-0008",
+        "delivered_on": "2026-01-22",
+        "delivery_days": 5,
+        "discount_egp": 0,
+        "order_id": "ORD-0006",
+        "order_total_egp": 2190,
+        "placed_on": "2026-01-17",
+        "shipping_city_ar": "الإسكندرية",
+        "shipping_city_en": "Alexandria",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": null,
+        "currency": "EGP",
+        "customer_id": "CUST-0008",
+        "delivered_on": "2026-01-24",
+        "delivery_days": 4,
+        "discount_egp": 0,
+        "order_id": "ORD-0007",
+        "order_total_egp": 4390,
+        "placed_on": "2026-01-20",
+        "shipping_city_ar": "الإسكندرية",
+        "shipping_city_en": "Alexandria",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": null,
+        "currency": "EGP",
+        "customer_id": "CUST-0009",
+        "delivered_on": "2026-01-28",
+        "delivery_days": 5,
+        "discount_egp": 0,
+        "order_id": "ORD-0008",
+        "order_total_egp": 4870,
+        "placed_on": "2026-01-23",
+        "shipping_city_ar": "المنصورة",
+        "shipping_city_en": "Mansoura",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": "SPRING10",
+        "currency": "EGP",
+        "customer_id": "CUST-0005",
+        "delivered_on": "2026-03-05",
+        "delivery_days": 7,
+        "discount_egp": 247,
+        "order_id": "ORD-0009",
+        "order_total_egp": 2223,
+        "placed_on": "2026-02-26",
+        "shipping_city_ar": "الأقصر",
+        "shipping_city_en": "Luxor",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": null,
+        "currency": "EGP",
+        "customer_id": "CUST-0011",
+        "delivered_on": "2026-02-06",
+        "delivery_days": 3,
+        "discount_egp": 0,
+        "order_id": "ORD-0010",
+        "order_total_egp": 3980,
+        "placed_on": "2026-02-03",
+        "shipping_city_ar": "القاهرة",
+        "shipping_city_en": "Cairo",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": null,
+        "currency": "EGP",
+        "customer_id": "CUST-0002",
+        "delivered_on": "2026-02-10",
+        "delivery_days": 4,
+        "discount_egp": 0,
+        "order_id": "ORD-0011",
+        "order_total_egp": 1355,
+        "placed_on": "2026-02-06",
+        "shipping_city_ar": "الجيزة",
+        "shipping_city_en": "Giza",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": null,
+        "currency": "EGP",
+        "customer_id": "CUST-0004",
+        "delivered_on": "2026-02-14",
+        "delivery_days": 5,
+        "discount_egp": 0,
+        "order_id": "ORD-0012",
+        "order_total_egp": 3910,
+        "placed_on": "2026-02-09",
+        "shipping_city_ar": "المنصورة",
+        "shipping_city_en": "Mansoura",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": "SPRING10",
+        "currency": "EGP",
+        "customer_id": "CUST-0003",
+        "delivered_on": "2026-02-19",
+        "delivery_days": 7,
+        "discount_egp": 300,
+        "order_id": "ORD-0013",
+        "order_total_egp": 3100,
+        "placed_on": "2026-02-12",
+        "shipping_city_ar": "الإسكندرية",
+        "shipping_city_en": "Alexandria",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": null,
+        "currency": "EGP",
+        "customer_id": "CUST-0008",
+        "delivered_on": "2026-02-19",
+        "delivery_days": 4,
+        "discount_egp": 0,
+        "order_id": "ORD-0014",
+        "order_total_egp": 3980,
+        "placed_on": "2026-02-15",
+        "shipping_city_ar": "الإسكندرية",
+        "shipping_city_en": "Alexandria",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": null,
+        "currency": "EGP",
+        "customer_id": "CUST-0003",
+        "delivered_on": "2026-02-24",
+        "delivery_days": 6,
+        "discount_egp": 0,
+        "order_id": "ORD-0015",
+        "order_total_egp": 810,
+        "placed_on": "2026-02-18",
+        "shipping_city_ar": "الإسكندرية",
+        "shipping_city_en": "Alexandria",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": null,
+        "currency": "EGP",
+        "customer_id": "CUST-0012",
+        "delivered_on": "2026-02-23",
+        "delivery_days": 2,
+        "discount_egp": 0,
+        "order_id": "ORD-0016",
+        "order_total_egp": 5720,
+        "placed_on": "2026-02-21",
+        "shipping_city_ar": "الجيزة",
+        "shipping_city_en": "Giza",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": "SPRING10",
+        "currency": "EGP",
+        "customer_id": "CUST-0008",
+        "delivered_on": "2026-03-31",
+        "delivery_days": 7,
+        "discount_egp": 247,
+        "order_id": "ORD-0017",
+        "order_total_egp": 2223,
+        "placed_on": "2026-03-24",
+        "shipping_city_ar": "الإسكندرية",
+        "shipping_city_en": "Alexandria",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": null,
+        "currency": "EGP",
+        "customer_id": "CUST-0001",
+        "delivered_on": "2026-03-29",
+        "delivery_days": 2,
+        "discount_egp": 0,
+        "order_id": "ORD-0018",
+        "order_total_egp": 1790,
+        "placed_on": "2026-03-27",
+        "shipping_city_ar": "القاهرة",
+        "shipping_city_en": "Cairo",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": null,
+        "currency": "EGP",
+        "customer_id": "CUST-0001",
+        "delivered_on": "2026-03-08",
+        "delivery_days": 4,
+        "discount_egp": 0,
+        "order_id": "ORD-0019",
+        "order_total_egp": 1355,
+        "placed_on": "2026-03-04",
+        "shipping_city_ar": "القاهرة",
+        "shipping_city_en": "Cairo",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": null,
+        "currency": "EGP",
+        "customer_id": "CUST-0011",
+        "delivered_on": "2026-03-10",
+        "delivery_days": 3,
+        "discount_egp": 0,
+        "order_id": "ORD-0020",
+        "order_total_egp": 3910,
+        "placed_on": "2026-03-07",
+        "shipping_city_ar": "القاهرة",
+        "shipping_city_en": "Cairo",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": "SPRING10",
+        "currency": "EGP",
+        "customer_id": "CUST-0003",
+        "delivered_on": "2026-03-15",
+        "delivery_days": 5,
+        "discount_egp": 300,
+        "order_id": "ORD-0021",
+        "order_total_egp": 6650,
+        "placed_on": "2026-03-10",
+        "shipping_city_ar": "الإسكندرية",
+        "shipping_city_en": "Alexandria",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": null,
+        "currency": "EGP",
+        "customer_id": "CUST-0005",
+        "delivered_on": "2026-03-20",
+        "delivery_days": 7,
+        "discount_egp": 0,
+        "order_id": "ORD-0022",
+        "order_total_egp": 4050,
+        "placed_on": "2026-03-13",
+        "shipping_city_ar": "الأقصر",
+        "shipping_city_en": "Luxor",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": null,
+        "currency": "EGP",
+        "customer_id": "CUST-0001",
+        "delivered_on": "2026-03-20",
+        "delivery_days": 4,
+        "discount_egp": 0,
+        "order_id": "ORD-0023",
+        "order_total_egp": 810,
+        "placed_on": "2026-03-16",
+        "shipping_city_ar": "القاهرة",
+        "shipping_city_en": "Cairo",
+        "status": "delivered"
+      },
+      {
+        "coupon_code": null,
+        "currency": "EGP",
+        "customer_id": "CUST-0005",
+        "delivered_on": "2026-03-26",
+        "delivery_days": 7,
+        "discount_egp": 0,
+        "order_id": "ORD-0024",
+        "order_total_egp": 4630,
+        "placed_on": "2026-03-19",
+        "shipping_city_ar": "الأقصر",
+        "shipping_city_en": "Luxor",
+        "status": "delivered"
+      }
+    ],
+    "payments": [
+      {
+        "amount_egp": 2223,
+        "currency": "EGP",
+        "order_id": "ORD-0001",
+        "payment_id": "PAY-0001",
+        "payment_method": "wallet",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      },
+      {
+        "amount_egp": 1790,
+        "currency": "EGP",
+        "order_id": "ORD-0002",
+        "payment_id": "PAY-0002",
+        "payment_method": "cash_on_delivery",
+        "refunded_amount_egp": 1790,
+        "status": "refunded"
+      },
+      {
+        "amount_egp": 1355,
+        "currency": "EGP",
+        "order_id": "ORD-0003",
+        "payment_id": "PAY-0003",
+        "payment_method": "card",
+        "refunded_amount_egp": 1355,
+        "status": "refunded"
+      },
+      {
+        "amount_egp": 3910,
+        "currency": "EGP",
+        "order_id": "ORD-0004",
+        "payment_id": "PAY-0004",
+        "payment_method": "wallet",
+        "refunded_amount_egp": 3910,
+        "status": "refunded"
+      },
+      {
+        "amount_egp": 930,
+        "currency": "EGP",
+        "order_id": "ORD-0005",
+        "payment_id": "PAY-0005",
+        "payment_method": "cash_on_delivery",
+        "refunded_amount_egp": 930,
+        "status": "refunded"
+      },
+      {
+        "amount_egp": 2190,
+        "currency": "EGP",
+        "order_id": "ORD-0006",
+        "payment_id": "PAY-0006",
+        "payment_method": "card",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      },
+      {
+        "amount_egp": 4390,
+        "currency": "EGP",
+        "order_id": "ORD-0007",
+        "payment_id": "PAY-0007",
+        "payment_method": "wallet",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      },
+      {
+        "amount_egp": 4870,
+        "currency": "EGP",
+        "order_id": "ORD-0008",
+        "payment_id": "PAY-0008",
+        "payment_method": "cash_on_delivery",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      },
+      {
+        "amount_egp": 2223,
+        "currency": "EGP",
+        "order_id": "ORD-0009",
+        "payment_id": "PAY-0009",
+        "payment_method": "card",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      },
+      {
+        "amount_egp": 3980,
+        "currency": "EGP",
+        "order_id": "ORD-0010",
+        "payment_id": "PAY-0010",
+        "payment_method": "wallet",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      },
+      {
+        "amount_egp": 1355,
+        "currency": "EGP",
+        "order_id": "ORD-0011",
+        "payment_id": "PAY-0011",
+        "payment_method": "cash_on_delivery",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      },
+      {
+        "amount_egp": 3910,
+        "currency": "EGP",
+        "order_id": "ORD-0012",
+        "payment_id": "PAY-0012",
+        "payment_method": "card",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      },
+      {
+        "amount_egp": 3100,
+        "currency": "EGP",
+        "order_id": "ORD-0013",
+        "payment_id": "PAY-0013",
+        "payment_method": "wallet",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      },
+      {
+        "amount_egp": 3980,
+        "currency": "EGP",
+        "order_id": "ORD-0014",
+        "payment_id": "PAY-0014",
+        "payment_method": "cash_on_delivery",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      },
+      {
+        "amount_egp": 810,
+        "currency": "EGP",
+        "order_id": "ORD-0015",
+        "payment_id": "PAY-0015",
+        "payment_method": "card",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      },
+      {
+        "amount_egp": 5720,
+        "currency": "EGP",
+        "order_id": "ORD-0016",
+        "payment_id": "PAY-0016",
+        "payment_method": "wallet",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      },
+      {
+        "amount_egp": 2223,
+        "currency": "EGP",
+        "order_id": "ORD-0017",
+        "payment_id": "PAY-0017",
+        "payment_method": "cash_on_delivery",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      },
+      {
+        "amount_egp": 1790,
+        "currency": "EGP",
+        "order_id": "ORD-0018",
+        "payment_id": "PAY-0018",
+        "payment_method": "card",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      },
+      {
+        "amount_egp": 1355,
+        "currency": "EGP",
+        "order_id": "ORD-0019",
+        "payment_id": "PAY-0019",
+        "payment_method": "wallet",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      },
+      {
+        "amount_egp": 3910,
+        "currency": "EGP",
+        "order_id": "ORD-0020",
+        "payment_id": "PAY-0020",
+        "payment_method": "cash_on_delivery",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      },
+      {
+        "amount_egp": 6650,
+        "currency": "EGP",
+        "order_id": "ORD-0021",
+        "payment_id": "PAY-0021",
+        "payment_method": "card",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      },
+      {
+        "amount_egp": 4050,
+        "currency": "EGP",
+        "order_id": "ORD-0022",
+        "payment_id": "PAY-0022",
+        "payment_method": "wallet",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      },
+      {
+        "amount_egp": 810,
+        "currency": "EGP",
+        "order_id": "ORD-0023",
+        "payment_id": "PAY-0023",
+        "payment_method": "cash_on_delivery",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      },
+      {
+        "amount_egp": 4630,
+        "currency": "EGP",
+        "order_id": "ORD-0024",
+        "payment_id": "PAY-0024",
+        "payment_method": "card",
+        "refunded_amount_egp": 0,
+        "status": "captured"
+      }
+    ],
+    "products": [
+      {
+        "active": true,
+        "category_id": "CAT-0001",
+        "currency": "EGP",
+        "name_ar": "سماعات لاسلكية",
+        "name_en": "Wireless Headphones",
+        "product_id": "PROD-0001",
+        "sku": "SKU-00001",
+        "supplier_id": "SUP-0001",
+        "unit_price_egp": 2470
+      },
+      {
+        "active": true,
+        "category_id": "CAT-0001",
+        "currency": "EGP",
+        "name_ar": "مكبر صوت بلوتوث",
+        "name_en": "Bluetooth Speaker",
+        "product_id": "PROD-0002",
+        "sku": "SKU-00002",
+        "supplier_id": "SUP-0002",
+        "unit_price_egp": 1790
+      },
+      {
+        "active": true,
+        "category_id": "CAT-0002",
+        "currency": "EGP",
+        "name_ar": "غلاية ذكية",
+        "name_en": "Smart Kettle",
+        "product_id": "PROD-0003",
+        "sku": "SKU-00003",
+        "supplier_id": "SUP-0003",
+        "unit_price_egp": 1355
+      },
+      {
+        "active": true,
+        "category_id": "CAT-0002",
+        "currency": "EGP",
+        "name_ar": "منقي هواء",
+        "name_en": "Air Purifier",
+        "product_id": "PROD-0004",
+        "sku": "SKU-00004",
+        "supplier_id": "SUP-0004",
+        "unit_price_egp": 3910
+      },
+      {
+        "active": true,
+        "category_id": "CAT-0003",
+        "currency": "EGP",
+        "name_ar": "حامل حاسوب محمول",
+        "name_en": "Laptop Stand",
+        "product_id": "PROD-0005",
+        "sku": "SKU-00005",
+        "supplier_id": "SUP-0003",
+        "unit_price_egp": 930
+      },
+      {
+        "active": true,
+        "category_id": "CAT-0003",
+        "currency": "EGP",
+        "name_ar": "لوحة مفاتيح ميكانيكية",
+        "name_en": "Mechanical Keyboard",
+        "product_id": "PROD-0006",
+        "sku": "SKU-00006",
+        "supplier_id": "SUP-0002",
+        "unit_price_egp": 2190
+      },
+      {
+        "active": true,
+        "category_id": "CAT-0004",
+        "currency": "EGP",
+        "name_ar": "ميزان رقمي",
+        "name_en": "Digital Scale",
+        "product_id": "PROD-0007",
+        "sku": "SKU-00007",
+        "supplier_id": "SUP-0004",
+        "unit_price_egp": 810
+      },
+      {
+        "active": true,
+        "category_id": "CAT-0004",
+        "currency": "EGP",
+        "name_ar": "وسادة تدليك",
+        "name_en": "Massage Cushion",
+        "product_id": "PROD-0008",
+        "sku": "SKU-00008",
+        "supplier_id": "SUP-0001",
+        "unit_price_egp": 3010
+      }
+    ],
+    "returns": [
+      {
+        "currency": "EGP",
+        "order_id": "ORD-0002",
+        "order_item_id": "OI-ORD-0002-01",
+        "product_id": "PROD-0002",
+        "quantity": 1,
+        "reason_ar": "تغيير الرأي",
+        "reason_en": "Changed mind",
+        "refund_amount_egp": 1790,
+        "requested_on": "2026-01-14",
+        "return_id": "RET-0001",
+        "status": "refunded"
+      },
+      {
+        "currency": "EGP",
+        "order_id": "ORD-0003",
+        "order_item_id": "OI-ORD-0003-01",
+        "product_id": "PROD-0003",
+        "quantity": 1,
+        "reason_ar": "وصل تالفاً",
+        "reason_en": "Damaged on arrival",
+        "refund_amount_egp": 1355,
+        "requested_on": "2026-01-14",
+        "return_id": "RET-0002",
+        "status": "refunded"
+      },
+      {
+        "currency": "EGP",
+        "order_id": "ORD-0004",
+        "order_item_id": "OI-ORD-0004-01",
+        "product_id": "PROD-0004",
+        "quantity": 1,
+        "reason_ar": "المنتج غير الصحيح",
+        "reason_en": "Wrong item",
+        "refund_amount_egp": 3910,
+        "requested_on": "2026-01-20",
+        "return_id": "RET-0003",
+        "status": "refunded"
+      },
+      {
+        "currency": "EGP",
+        "order_id": "ORD-0005",
+        "order_item_id": "OI-ORD-0005-01",
+        "product_id": "PROD-0005",
+        "quantity": 1,
+        "reason_ar": "لم تعد هناك حاجة إليه",
+        "reason_en": "No longer needed",
+        "refund_amount_egp": 930,
+        "requested_on": "2026-01-23",
+        "return_id": "RET-0004",
+        "status": "refunded"
+      }
+    ],
+    "sales": [
+      {
+        "currency": "EGP",
+        "discounts_egp": 247,
+        "gross_sales_egp": 2470,
+        "month": "2026-01-01",
+        "net_sales_egp": 2223,
+        "product_id": "PROD-0001",
+        "units_sold": 1
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 465,
+        "gross_sales_egp": 4940,
+        "month": "2026-02-01",
+        "net_sales_egp": 4475,
+        "product_id": "PROD-0001",
+        "units_sold": 2
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 247,
+        "gross_sales_egp": 2470,
+        "month": "2026-03-01",
+        "net_sales_egp": 2223,
+        "product_id": "PROD-0001",
+        "units_sold": 1
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 0,
+        "gross_sales_egp": 5370,
+        "month": "2026-01-01",
+        "net_sales_egp": 5370,
+        "product_id": "PROD-0002",
+        "units_sold": 3
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 0,
+        "gross_sales_egp": 3580,
+        "month": "2026-02-01",
+        "net_sales_egp": 3580,
+        "product_id": "PROD-0002",
+        "units_sold": 2
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 0,
+        "gross_sales_egp": 1790,
+        "month": "2026-03-01",
+        "net_sales_egp": 1790,
+        "product_id": "PROD-0002",
+        "units_sold": 1
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 0,
+        "gross_sales_egp": 1355,
+        "month": "2026-01-01",
+        "net_sales_egp": 1355,
+        "product_id": "PROD-0003",
+        "units_sold": 1
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 0,
+        "gross_sales_egp": 4065,
+        "month": "2026-02-01",
+        "net_sales_egp": 4065,
+        "product_id": "PROD-0003",
+        "units_sold": 3
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 0,
+        "gross_sales_egp": 1355,
+        "month": "2026-03-01",
+        "net_sales_egp": 1355,
+        "product_id": "PROD-0003",
+        "units_sold": 1
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 0,
+        "gross_sales_egp": 3910,
+        "month": "2026-01-01",
+        "net_sales_egp": 3910,
+        "product_id": "PROD-0004",
+        "units_sold": 1
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 0,
+        "gross_sales_egp": 3910,
+        "month": "2026-02-01",
+        "net_sales_egp": 3910,
+        "product_id": "PROD-0004",
+        "units_sold": 1
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 0,
+        "gross_sales_egp": 3910,
+        "month": "2026-03-01",
+        "net_sales_egp": 3910,
+        "product_id": "PROD-0004",
+        "units_sold": 1
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 0,
+        "gross_sales_egp": 2790,
+        "month": "2026-01-01",
+        "net_sales_egp": 2790,
+        "product_id": "PROD-0005",
+        "units_sold": 3
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 82,
+        "gross_sales_egp": 930,
+        "month": "2026-02-01",
+        "net_sales_egp": 848,
+        "product_id": "PROD-0005",
+        "units_sold": 1
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 40,
+        "gross_sales_egp": 2790,
+        "month": "2026-03-01",
+        "net_sales_egp": 2750,
+        "product_id": "PROD-0005",
+        "units_sold": 3
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 0,
+        "gross_sales_egp": 2190,
+        "month": "2026-01-01",
+        "net_sales_egp": 2190,
+        "product_id": "PROD-0006",
+        "units_sold": 1
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 0,
+        "gross_sales_egp": 4380,
+        "month": "2026-02-01",
+        "net_sales_egp": 4380,
+        "product_id": "PROD-0006",
+        "units_sold": 2
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 0,
+        "gross_sales_egp": 2190,
+        "month": "2026-03-01",
+        "net_sales_egp": 2190,
+        "product_id": "PROD-0006",
+        "units_sold": 1
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 0,
+        "gross_sales_egp": 810,
+        "month": "2026-01-01",
+        "net_sales_egp": 810,
+        "product_id": "PROD-0007",
+        "units_sold": 1
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 0,
+        "gross_sales_egp": 810,
+        "month": "2026-02-01",
+        "net_sales_egp": 810,
+        "product_id": "PROD-0007",
+        "units_sold": 1
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 0,
+        "gross_sales_egp": 2430,
+        "month": "2026-03-01",
+        "net_sales_egp": 2430,
+        "product_id": "PROD-0007",
+        "units_sold": 3
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 0,
+        "gross_sales_egp": 3010,
+        "month": "2026-01-01",
+        "net_sales_egp": 3010,
+        "product_id": "PROD-0008",
+        "units_sold": 1
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 0,
+        "gross_sales_egp": 3010,
+        "month": "2026-02-01",
+        "net_sales_egp": 3010,
+        "product_id": "PROD-0008",
+        "units_sold": 1
+      },
+      {
+        "currency": "EGP",
+        "discounts_egp": 260,
+        "gross_sales_egp": 9030,
+        "month": "2026-03-01",
+        "net_sales_egp": 8770,
+        "product_id": "PROD-0008",
+        "units_sold": 3
+      }
+    ],
+    "suppliers": [
+      {
+        "city_ar": "القاهرة",
+        "city_en": "Cairo",
+        "damage_notice_hours": 48,
+        "minimum_fill_rate_pct": 95,
+        "name_ar": "شركة القاهرة للإلكترونيات",
+        "name_en": "Cairo Electronics Co.",
+        "payment_terms_days": 30,
+        "supplier_id": "SUP-0001"
+      },
+      {
+        "city_ar": "المنصورة",
+        "city_en": "Mansoura",
+        "damage_notice_hours": 48,
+        "minimum_fill_rate_pct": 92,
+        "name_ar": "دلتا للتوريدات الرقمية",
+        "name_en": "Delta Digital Supply",
+        "payment_terms_days": 45,
+        "supplier_id": "SUP-0002"
+      },
+      {
+        "city_ar": "الجيزة",
+        "city_en": "Giza",
+        "damage_notice_hours": 24,
+        "minimum_fill_rate_pct": 96,
+        "name_ar": "النيل للمنتجات المنزلية",
+        "name_en": "Nile Home Goods",
+        "payment_terms_days": 30,
+        "supplier_id": "SUP-0003"
+      },
+      {
+        "city_ar": "الإسكندرية",
+        "city_en": "Alexandria",
+        "damage_notice_hours": 72,
+        "minimum_fill_rate_pct": 90,
+        "name_ar": "الإسكندرية لتجارة منتجات العناية",
+        "name_en": "Alex Wellness Trading",
+        "payment_terms_days": 15,
+        "supplier_id": "SUP-0004"
+      }
+    ]
+  }
+}

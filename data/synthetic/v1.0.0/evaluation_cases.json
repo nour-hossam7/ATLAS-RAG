@@ -1,0 +1,348 @@
+{
+  "cases": [
+    {
+      "case_id": "EVAL-0001",
+      "category": "answerable",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [
+        "en"
+      ],
+      "expected_evidence_ids": [
+        "EV-PDF-POL-SHIPPING-EN-S2"
+      ],
+      "expected_facts": [
+        {
+          "key": "free_standard_delivery_minimum_egp",
+          "value": 2000
+        }
+      ],
+      "expected_source_types": [
+        "pdf"
+      ],
+      "question": "What order value qualifies for free standard delivery?",
+      "question_language": "en",
+      "reference_answer": "Standard delivery is free when the order value is at least EGP 2,000.",
+      "tags": [
+        "answerable",
+        "english"
+      ]
+    },
+    {
+      "case_id": "EVAL-0002",
+      "category": "answerable",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [
+        "en"
+      ],
+      "expected_evidence_ids": [
+        "EV-XLSX-INVENTORY-PROD-0001"
+      ],
+      "expected_facts": [
+        {
+          "key": "product_id",
+          "value": "PROD-0001"
+        },
+        {
+          "key": "available_units",
+          "value": 29
+        }
+      ],
+      "expected_source_types": [
+        "excel"
+      ],
+      "question": "How many units of PROD-0001 are currently available?",
+      "question_language": "en",
+      "reference_answer": "PROD-0001 has 29 available units in the inventory workbook.",
+      "tags": [
+        "answerable",
+        "english"
+      ]
+    },
+    {
+      "case_id": "EVAL-0003",
+      "category": "answerable",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [
+        "en"
+      ],
+      "expected_evidence_ids": [
+        "EV-SQL-ORDERS-ORD-0001",
+        "EV-SQL-CUSTOMERS-CUST-0009"
+      ],
+      "expected_facts": [
+        {
+          "key": "customer_id",
+          "value": "CUST-0009"
+        },
+        {
+          "key": "order_status",
+          "value": "delivered"
+        }
+      ],
+      "expected_source_types": [
+        "postgresql"
+      ],
+      "question": "Who placed ORD-0001, and what is its status?",
+      "question_language": "en",
+      "reference_answer": "CUST-0009 placed ORD-0001; its status is delivered.",
+      "tags": [
+        "answerable",
+        "english"
+      ]
+    },
+    {
+      "case_id": "EVAL-0004",
+      "category": "arabic",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [
+        "ar"
+      ],
+      "expected_evidence_ids": [
+        "EV-PDF-POL-RETURNS-AR-S1"
+      ],
+      "expected_facts": [
+        {
+          "key": "return_request_window_days",
+          "value": 14
+        },
+        {
+          "key": "item_condition",
+          "value": "unused and sealed"
+        }
+      ],
+      "expected_source_types": [
+        "pdf"
+      ],
+      "question": "ما المدة المتاحة لطلب إرجاع المنتج بعد التسليم؟",
+      "question_language": "ar",
+      "reference_answer": "يمكن طلب الإرجاع خلال ١٤ يوماً تقويمياً من التسليم إذا كان المنتج غير مستخدم وفي عبوته الأصلية المختومة.",
+      "tags": [
+        "answerable",
+        "arabic"
+      ]
+    },
+    {
+      "case_id": "EVAL-0005",
+      "category": "cross_lingual",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [
+        "ar"
+      ],
+      "expected_evidence_ids": [
+        "EV-PDF-POL-SHIPPING-AR-S1"
+      ],
+      "expected_facts": [
+        {
+          "key": "other_city_delivery_min_business_days",
+          "value": 4
+        },
+        {
+          "key": "other_city_delivery_max_business_days",
+          "value": 7
+        }
+      ],
+      "expected_source_types": [
+        "pdf"
+      ],
+      "question": "Under the Arabic shipping policy, how long can delivery take outside Cairo and Giza?",
+      "question_language": "en",
+      "reference_answer": "The Arabic shipping policy gives a delivery window of 4 to 7 business days for other listed cities.",
+      "tags": [
+        "answerable",
+        "english",
+        "cross_lingual"
+      ]
+    },
+    {
+      "case_id": "EVAL-0006",
+      "category": "cross_lingual",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [
+        "en"
+      ],
+      "expected_evidence_ids": [
+        "EV-PDF-POL-DISCOUNTS-EN-S1"
+      ],
+      "expected_facts": [
+        {
+          "key": "coupon_code",
+          "value": "SPRING10"
+        },
+        {
+          "key": "minimum_order_egp",
+          "value": 1000
+        }
+      ],
+      "expected_source_types": [
+        "pdf"
+      ],
+      "question": "ما الحد الأدنى لقيمة الطلب لاستخدام الرمز SPRING10 وفق السياسة الإنجليزية؟",
+      "question_language": "ar",
+      "reference_answer": "يشترط الرمز SPRING10 طلباً بقيمة ١٠٠٠ جنيه مصري على الأقل.",
+      "tags": [
+        "answerable",
+        "arabic",
+        "cross_lingual"
+      ]
+    },
+    {
+      "case_id": "EVAL-0007",
+      "category": "multi_source",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [
+        "en"
+      ],
+      "expected_evidence_ids": [
+        "EV-XLSX-SALES-PROD-0001-2026-01",
+        "EV-SQL-ORDER_ITEMS-OI-ORD-0001-01"
+      ],
+      "expected_facts": [
+        {
+          "key": "workbook_units_sold",
+          "value": 1
+        },
+        {
+          "key": "sql_order_line_units",
+          "value": 1
+        },
+        {
+          "key": "product_id",
+          "value": "PROD-0001"
+        },
+        {
+          "key": "month",
+          "value": "2026-01"
+        }
+      ],
+      "expected_source_types": [
+        "excel",
+        "postgresql"
+      ],
+      "question": "For PROD-0001 in January 2026, how many units are in workbook sales, and how many appear in SQL order lines?",
+      "question_language": "en",
+      "reference_answer": "Both sources show 1 units of PROD-0001 for January 2026.",
+      "tags": [
+        "answerable",
+        "english",
+        "multi_source"
+      ]
+    },
+    {
+      "case_id": "EVAL-0008",
+      "category": "multi_source",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [
+        "en"
+      ],
+      "expected_evidence_ids": [
+        "EV-SQL-RETURNS-RET-0001",
+        "EV-SQL-ORDERS-ORD-0002",
+        "EV-PDF-POL-RETURNS-EN-S1",
+        "EV-PDF-POL-REFUNDS-EN-S2"
+      ],
+      "expected_facts": [
+        {
+          "key": "return_request_days_after_delivery",
+          "value": 3
+        },
+        {
+          "key": "return_window_days",
+          "value": 14
+        },
+        {
+          "key": "refund_processing_days_after_approval",
+          "value": 5
+        },
+        {
+          "key": "refund_amount_egp",
+          "value": 1790
+        },
+        {
+          "key": "product_id",
+          "value": "PROD-0002"
+        }
+      ],
+      "expected_source_types": [
+        "postgresql",
+        "pdf"
+      ],
+      "question": "Return RET-0001 was requested 3 days after delivery. Is that within the policy window, and how long after approval may a refund take?",
+      "question_language": "en",
+      "reference_answer": "The request was within the 14-day window. After approval, the refund is issued within 5 business days; the recorded refund is EGP 1790.",
+      "tags": [
+        "answerable",
+        "english",
+        "multi_source"
+      ]
+    },
+    {
+      "case_id": "EVAL-0009",
+      "category": "conflicting",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [
+        "en"
+      ],
+      "expected_evidence_ids": [
+        "EV-PDF-POL-SHIPPING-EN-S2",
+        "EV-PDF-POL-SHIPPING-CONFLICT-FIXTURE-EN-S1"
+      ],
+      "expected_facts": [
+        {
+          "key": "operational_policy_threshold_egp",
+          "value": 2000
+        },
+        {
+          "key": "conflict_fixture_threshold_egp",
+          "value": 1800
+        },
+        {
+          "key": "conflict_is_intentional",
+          "value": true
+        }
+      ],
+      "expected_source_types": [
+        "pdf"
+      ],
+      "question": "What is the free standard delivery threshold? The available policy records disagree.",
+      "question_language": "en",
+      "reference_answer": "The operational shipping policy says EGP 2,000. A clearly marked non-operational evaluation fixture says EGP 1,800; these records intentionally conflict and the fixture is not an active business rule.",
+      "tags": [
+        "conflicting",
+        "english"
+      ]
+    },
+    {
+      "case_id": "EVAL-0010",
+      "category": "unanswerable",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [],
+      "expected_evidence_ids": [],
+      "expected_facts": [],
+      "expected_source_types": [],
+      "question": "Which courier company delivered ORD-0001?",
+      "question_language": "en",
+      "reference_answer": "The generated sources do not identify a courier company for this order.",
+      "tags": [
+        "unanswerable",
+        "english"
+      ]
+    },
+    {
+      "case_id": "EVAL-0011",
+      "category": "unanswerable",
+      "dataset_version": "1.0.0",
+      "evidence_languages": [],
+      "expected_evidence_ids": [],
+      "expected_facts": [],
+      "expected_source_types": [],
+      "question": "ما رقم هاتف العميل CUST-0001؟",
+      "question_language": "ar",
+      "reference_answer": "لا تتضمن البيانات المُنشأة أرقام هواتف للعملاء.",
+      "tags": [
+        "unanswerable",
+        "arabic"
+      ]
+    }
+  ],
+  "dataset_version": "1.0.0"
+}

@@ -1,0 +1,105 @@
+{
+  "build_metadata": {
+    "logical_sha256": "17ecaccbd1a811a94b564c3b834b558b2095f034b4866b9cd0fe73f0ae701677",
+    "reproducible": true,
+    "source_schema_sha256": "d4c74544cbae61601efc0efb69c0b40091a79f7de39787fa8cac3e0ba37beee3",
+    "timestamp_policy": "No wall-clock timestamp is included in logical records; file timestamps are not part of the logical fingerprint."
+  },
+  "dataset_name": "atlas-synthetic-ecommerce",
+  "dataset_version": "1.0.0",
+  "evaluation_cases": {
+    "counts_by_category": {
+      "answerable": 3,
+      "arabic": 1,
+      "conflicting": 1,
+      "cross_lingual": 2,
+      "multi_source": 2,
+      "unanswerable": 2
+    },
+    "counts_by_tag": {
+      "answerable": 8,
+      "arabic": 3,
+      "conflicting": 1,
+      "cross_lingual": 2,
+      "english": 8,
+      "multi_source": 2,
+      "unanswerable": 2
+    },
+    "total": 11
+  },
+  "file_counts": {
+    "excel_sheets": 6,
+    "excel_workbooks": 1,
+    "policy_pdfs": 11
+  },
+  "generated_files": [
+    "dataset.json",
+    "ecommerce_operations.xlsx",
+    "evaluation_cases.json",
+    "manifest.json",
+    "policies/POL-DISCOUNTS_v1.0_ar.pdf",
+    "policies/POL-DISCOUNTS_v1.0_en.pdf",
+    "policies/POL-REFUNDS_v1.0_ar.pdf",
+    "policies/POL-REFUNDS_v1.0_en.pdf",
+    "policies/POL-RETURNS_v1.0_ar.pdf",
+    "policies/POL-RETURNS_v1.0_en.pdf",
+    "policies/POL-SHIPPING-CONFLICT-FIXTURE_v1.0_en.pdf",
+    "policies/POL-SHIPPING_v1.0_ar.pdf",
+    "policies/POL-SHIPPING_v1.0_en.pdf",
+    "policies/POL-SUPPLIER-SUP-0001_v1.0_ar.pdf",
+    "policies/POL-SUPPLIER-SUP-0001_v1.0_en.pdf",
+    "source_schema.sql"
+  ],
+  "generator_version": "1.0.0",
+  "id_conventions": {
+    "evidence_prefixes": {
+      "excel": "EV-XLSX-",
+      "pdf": "EV-PDF-",
+      "sql": "EV-SQL-"
+    },
+    "examples": [
+      "PROD-0001",
+      "CUST-0001",
+      "ORD-0001",
+      "SUP-0001"
+    ],
+    "stable_for": "Same dataset version and random seed."
+  },
+  "intentional_conflicts": [
+    {
+      "conflicting_fact": "EGP 1,800 free delivery threshold conflicts with active POL-SHIPPING threshold EGP 2,000.",
+      "policy_id": "POL-SHIPPING-CONFLICT-FIXTURE",
+      "scope": "One explicitly labeled non-operational PDF fixture used only by EVAL-0009."
+    }
+  ],
+  "random_seed": 20261215,
+  "record_counts": {
+    "categories": 4,
+    "customers": 12,
+    "inventory": 8,
+    "monthly_targets": 24,
+    "order_items": 33,
+    "orders": 24,
+    "payments": 24,
+    "products": 8,
+    "returns": 4,
+    "sales": 24,
+    "suppliers": 4
+  },
+  "source_mapping": {
+    "application_database": "atlas_rag; no synthetic business rows are written there.",
+    "business_database": {
+      "database": "atlas_ecommerce_source",
+      "owner_role": "atlas_source_owner",
+      "read_only_role": "atlas_source_reader",
+      "schema": "ecommerce"
+    },
+    "policy_pdfs": "Searchable policy documents under policies/; not loaded into the ATLAS evidence table in this milestone.",
+    "workbook": "ecommerce_operations.xlsx"
+  },
+  "validation": {
+    "excel_sheets": 6,
+    "pdf_count": 11,
+    "pdf_text_extracted": true
+  }
+}

@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: pgvector/pgvector:1.0.0-pg17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: atlas_rag
+      POSTGRES_USER: atlas_app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the ignored .env file}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - atlas_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U atlas_app -d atlas_rag"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  atlas_postgres_data:
