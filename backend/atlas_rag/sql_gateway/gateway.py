@@ -136,6 +136,53 @@ class SafeSQLGateway:
                 ),
                 parameters={"supplier_id": supplier_id.group(1).upper()},
             )
+        order_id = re.search(r"\b(ORD-\d{4,})\b", request.question, re.IGNORECASE)
+        if order_id and not unsafe_query_text:
+            return GeneratedSQL(
+                sql=(
+                    "SELECT o.order_id, o.customer_id, c.name_en, c.name_ar, "
+                    "o.order_total_egp, o.currency, o.status, o.placed_on, "
+                    "o.delivered_on, o.shipping_city_en, o.shipping_city_ar "
+                    "FROM ecommerce.orders AS o "
+                    "JOIN ecommerce.customers AS c ON c.customer_id = o.customer_id "
+                    "WHERE o.order_id = %(order_id)s LIMIT 10"
+                ),
+                parameters={"order_id": order_id.group(1).upper()},
+            )
+        return_id = re.search(r"\b(RET-\d{4,})\b", request.question, re.IGNORECASE)
+        if return_id and not unsafe_query_text:
+            return GeneratedSQL(
+                sql=(
+                    "SELECT r.return_id, r.order_id, r.product_id, r.requested_on, "
+                    "r.status, r.refund_amount_egp, r.currency, r.reason_en, "
+                    "r.reason_ar, o.delivered_on, o.customer_id "
+                    "FROM ecommerce.returns AS r "
+                    "JOIN ecommerce.orders AS o ON o.order_id = r.order_id "
+                    "WHERE r.return_id = %(return_id)s LIMIT 10"
+                ),
+                parameters={"return_id": return_id.group(1).upper()},
+            )
+        customer_id = re.search(r"\b(CUST-\d{4,})\b", request.question, re.IGNORECASE)
+        if customer_id and not unsafe_query_text:
+            return GeneratedSQL(
+                sql=(
+                    "SELECT c.customer_id, c.name_en, c.name_ar, c.city_en, c.city_ar "
+                    "FROM ecommerce.customers AS c "
+                    "WHERE c.customer_id = %(customer_id)s LIMIT 10"
+                ),
+                parameters={"customer_id": customer_id.group(1).upper()},
+            )
+        payment_id = re.search(r"\b(PAY-\d{4,})\b", request.question, re.IGNORECASE)
+        if payment_id and not unsafe_query_text:
+            return GeneratedSQL(
+                sql=(
+                    "SELECT p.payment_id, p.order_id, p.payment_method, p.status, "
+                    "p.amount_egp, p.refunded_amount_egp, p.currency "
+                    "FROM ecommerce.payments AS p "
+                    "WHERE p.payment_id = %(payment_id)s LIMIT 10"
+                ),
+                parameters={"payment_id": payment_id.group(1).upper()},
+            )
         schema_text = "\n".join(
             f"ecommerce.{table}: " + ", ".join(columns)
             for table, columns in sorted(SCHEMA_COLUMNS.items())
@@ -150,6 +197,7 @@ class SafeSQLGateway:
             "a parameter placeholder. "
             "Example shape: SELECT s.supplier_id, s.name_en FROM ecommerce.suppliers AS s "
             "WHERE s.supplier_id = %(supplier)s LIMIT 10. "
+            "For order customer questions, join ecommerce.orders AS o with ecommerce.customers AS c on c.customer_id = o.customer_id. "
             "Use an integer LIMIT no greater than "
             f"{self.settings.sql_max_rows}. "
             "Respond only through the supplied JSON schema.\n"

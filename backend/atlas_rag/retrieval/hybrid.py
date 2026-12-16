@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
+import re
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -19,6 +21,48 @@ from atlas_rag.retrieval.dense import search_dense
 
 MAX_CANDIDATE_COUNT = 100
 MAX_TOP_K = 100
+_BUSINESS_ID_PATTERN = re.compile(
+    r"\b(?:PROD|SUP|ORD|CUST|RET|PAY|SHIP|OI)-[A-Z0-9-]+\b",
+    re.IGNORECASE,
+)
+
+_BILINGUAL_SYNONYMS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (r"\b(?:return|returns|returning)\b|ارجاع|استرجاع|مرتجع", ("return", "returns", "ارجاع", "استرجاع")),
+    (r"\b(?:refund|refunds)\b|استرداد|رد\s+المبلغ", ("refund", "refunds", "استرداد")),
+    (r"\b(?:shipping|delivery|ship)\b|شحن|توصيل", ("shipping", "delivery", "شحن", "توصيل")),
+    (r"\bfree\b|مجاني|مجاناً|مجانا", ("free", "مجاني")),
+    (r"\b(?:threshold|minimum)\b|حد\s+ادنى|الحد\s+الادنى|ادنى", ("threshold", "minimum", "subtotal", "حد", "ادني")),
+    (r"\b(?:discount|promo|coupon)\b|خصم|خصومات|عروض|قسيمه|كوبون", ("discount", "discounts", "coupon", "خصم", "عروض")),
+    (r"\b(?:damage|damaged|wrong)\b|تالف|خاطئ|عيب", ("damaged", "wrong", "تالف", "خاطئ")),
+    (r"\b(?:days?|window|duration|long)\b|مده|يوم|ايام|فتره|سماح", ("days", "calendar", "window", "مده", "ايام")),
+    (r"\b(?:supplier|vendor)\b|مورد|توريد", ("supplier", "مورد")),
+    (r"\b(?:product|item)\b|منتج|سلعه", ("product", "منتج")),
+    (r"\b(?:order|orders)\b|طلب|طلبات", ("order", "orders", "طلب")),
+    (r"\b(?:customer|client)\b|عميل|عملاء", ("customer", "عميل")),
+    (r"\b(?:price|cost|fee|fees|total)\b|سعر|تكلفه|رسوم|اجمالي", ("price", "fee", "total", "سعر", "رسوم", "اجمالي")),
+    (r"\b(?:courier|carrier)\b|شركه\s+الشحن|مندوب|ناقل", ("courier", "شحن")),
+)
+
+
+def expand_bilingual_bm25_query(query: str, *, max_extra_terms: int = 10) -> str:
+    """Safely add high-signal bilingual lexical terms for cross-lingual BM25 matching."""
+    if _BUSINESS_ID_PATTERN.search(query):
+        return query
+
+    from atlas_rag.retrieval.bm25 import normalize_bm25_tokens, tokenize_text
+
+    normalized_text = " ".join(normalize_bm25_tokens(tokenize_text(query)))
+    existing = set(normalized_text.split())
+    extra: list[str] = []
+    for pattern, candidates in _BILINGUAL_SYNONYMS:
+        if re.search(pattern, normalized_text, re.IGNORECASE):
+            for term in candidates:
+                for tok in normalize_bm25_tokens(tokenize_text(term)):
+                    if tok not in existing and tok not in extra:
+                        extra.append(tok)
+                        if len(extra) >= max_extra_terms:
+                            return f"{query} {' '.join(extra)}".strip()
+    return f"{query} {' '.join(extra)}".strip() if extra else query
 
 
 class HybridRetrievalError(RuntimeError):
@@ -125,6 +169,7 @@ def search_hybrid(
     workspace_id: UUID,
     query: str,
     *,
+    bm25_query: str | None = None,
     top_k: int | None = None,
     source_id: UUID | None = None,
     document_id: UUID | None = None,
@@ -169,10 +214,13 @@ def search_hybrid(
         )
 
     try:
+        effective_bm25_query = (
+            bm25_query if bm25_query is not None else expand_bilingual_bm25_query(query)
+        )
         bm25_hits = search_bm25(
             session,
             workspace_id,
-            query,
+            effective_bm25_query,
             top_k=candidates,
             source_id=source_id,
             document_id=document_id,
@@ -194,11 +242,28 @@ def search_hybrid(
         )
         raise HybridRetrievalError(f"Hybrid retrieval failed: {details}")
 
+    queried_ids = tuple(dict.fromkeys(match.group(0).upper() for match in _BUSINESS_ID_PATTERN.finditer(query)))
     hits = fuse_rrf(
         dense_hits,
         bm25_hits,
         rrf_k=constant,
         candidate_count=candidates,
-        top_k=final_top_k,
+        top_k=max(final_top_k, candidates) if queried_ids else final_top_k,
     )
+    if queried_ids:
+        rescored: list[HybridEvidenceHit] = []
+        for hit in hits:
+            exact_matches = sum(
+                1
+                for identifier in queried_ids
+                if re.search(rf"\b{re.escape(identifier)}\b", hit.content.upper())
+            )
+            rescored.append(
+                replace(hit, rrf_score=hit.rrf_score + float(exact_matches))
+                if exact_matches
+                else hit
+            )
+        hits = tuple(
+            sorted(rescored, key=lambda hit: -hit.rrf_score)[:final_top_k]
+        )
     return HybridRetrievalResult(hits=hits, failures=tuple(failures))

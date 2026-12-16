@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     ollama_base_url: str = Field(default="http://127.0.0.1:11434")
     ollama_model: str = Field(default="qwen3:4b", min_length=1, max_length=200)
     ollama_timeout_seconds: float = Field(default=60.0, gt=0, le=300)
-    ollama_num_ctx: int = Field(default=2048, ge=256, le=32768)
+    ollama_num_ctx: int = Field(default=4096, ge=256, le=32768)
     ollama_num_predict: int = Field(default=512, ge=1, le=4096)
     ollama_temperature: float = Field(default=0.2, ge=0, le=2)
     ollama_top_p: float = Field(default=0.9, gt=0, le=1)
@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     multihop_max_steps: int = Field(default=6, ge=1, le=12)
     multihop_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
     context_max_chars: int = Field(default=12000, ge=512, le=100000)
-    context_max_items: int = Field(default=3, ge=1, le=20)
+    context_max_items: int = Field(default=4, ge=1, le=20)
     database_url: SecretStr | None = None
     source_owner_database_url: SecretStr | None = None
     source_reader_database_url: SecretStr | None = None

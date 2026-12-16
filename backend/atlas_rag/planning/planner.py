@@ -78,11 +78,48 @@ class QueryPlanner:
             ),
         )
 
+    def _mixed_sql_and_policy_plan(self, query: str) -> ExecutionPlan:
+        detected_language = "ar" if re.search(r"[\u0600-\u06ff]", query) else "en"
+        return ExecutionPlan(
+            status="ready",
+            original_query=query,
+            detected_language=detected_language,
+            intent="relationship_multi_hop",
+            explanation="This question combines a structured business record lookup with policy evidence retrieval.",
+            steps=(
+                PlanStep(
+                    step_id="structured_lookup",
+                    operation="text_to_sql",
+                    query=query,
+                    result_limit=min(self.settings.sql_max_rows, self.settings.retrieval_top_k),
+                    rationale="Look up the referenced business record using the read-only SQL gateway.",
+                ),
+                PlanStep(
+                    step_id="policy_retrieval",
+                    operation="hybrid_retrieval",
+                    query=query,
+                    result_limit=min(6, self.settings.retrieval_top_k),
+                    rationale="Retrieve relevant policy and document evidence for the policy clauses in the question.",
+                ),
+            ),
+        )
+
     @staticmethod
     def _is_aggregate_question(query: str) -> bool:
+        asks_duration = bool(
+            re.search(
+                r"\bhow many\s+(?:calendar\s+|business\s+|working\s+)?(?:days?|hours?|weeks?|months?|years?)\b|"
+                r"كم\s+(?:يوماً|يوم|ساعة|أسبوع|شهر)",
+                query,
+                re.IGNORECASE,
+            )
+        )
+        if asks_duration:
+            return False
         matches_aggregate = bool(
             re.search(
-                r"\b(?:how many|count(?: the)?|number of|total number of|average|average number of)\b|كم\s+عدد|ما\s+عدد",
+                r"\b(?:how many\s+(?:orders?|customers?|products?|suppliers?|returns?|payments?|items?|categories|records?)|"
+                r"count(?: the)?|total number of|average(?: number of)?)\b|كم\s+عدد|ما\s+عدد",
                 query,
                 re.IGNORECASE,
             )
@@ -110,6 +147,33 @@ class QueryPlanner:
             )
         )
         return has_supplier_id and asks_product_supply and not contains_code_or_sql
+
+    @staticmethod
+    def _is_structured_record_lookup(query: str) -> bool:
+        has_record_id = bool(
+            re.search(r"\b(?:ORD|CUST|RET|PAY)-\d{4,}\b", query, re.IGNORECASE)
+        )
+        contains_code_or_sql = bool(
+            re.search(
+                r"\b(?:select|insert|update|delete|drop|alter|create|truncate)\b|;|--",
+                query,
+                re.IGNORECASE,
+            )
+        )
+        return has_record_id and not contains_code_or_sql
+
+    @staticmethod
+    def _mentions_policy_question(query: str) -> bool:
+        return bool(
+            re.search(
+                r"\b(?:policy|window|eligibility|return(?:s)?\s+(?:window|policy)|"
+                r"refund(?:s)?\s+(?:policy|take|time|days|duration|approval)|"
+                r"shipping\s+(?:policy|fee|threshold|window)|discount|terms|according\s+to)\b|"
+                r"سياسة|شروط|مدة\s+(?:الاسترجاع|الإرجاع)|الموافقة|استرداد",
+                query,
+                re.IGNORECASE,
+            )
+        )
 
     @staticmethod
     def _requires_two_hop_shared_supplier_path(query: str) -> bool:
@@ -140,13 +204,13 @@ class QueryPlanner:
             raise PlanningOutputError("Query exceeds the planning limit.")
 
         system = (
-            "You are the ATLAS-RAG query planner. Produce only a JSON object matching "
+            "You are the ELORA query planner. Produce only a JSON object matching "
             "the supplied schema. Never invent entities, evidence IDs, filters, databases, "
             "schemas, SQL, code, or tools. Use only approved operation values. "
-            "ATLAS has an indexed evidence corpus from connected PDF and Excel sources and may have a read-only SQL source. "
+            "ELORA has an indexed evidence corpus from connected PDF and Excel sources and may have a read-only SQL source. "
             "Do not mark a factual question unsupported merely because its answer is not present in the question or because you cannot see the corpus contents. "
             "For factual questions about policies, documents, or indexed source content, return status=ready with intent=general_document and one hybrid_retrieval step. "
-            "For explicit counts, sums, averages, or other aggregates over connected business records, return status=ready with intent=structured_analytical and one text_to_sql step for the read-only SQL gateway. "
+            "For explicit counts, sums, averages, or structured lookups of orders, customers, payments, returns, or suppliers over connected business records, return status=ready with intent=structured_analytical and one text_to_sql step for the read-only SQL gateway. "
             "For relationship questions about suppliers, products, categories, orders, or customers, prefer knowledge_graph or bounded multi_hop steps when the question asks how records are related. "
             "If one question needs both a graph relationship and a document fact, use intent=relationship_multi_hop with a knowledge_graph step followed by a hybrid_retrieval step that depends on the graph step. Search the document fact in the second step; never invent an entity from a graph result. "
             "Use hop_depth at least 2 when the requested relationship requires a path through an intermediate entity. "
@@ -172,6 +236,10 @@ class QueryPlanner:
             if self._is_aggregate_question(query):
                 return self._aggregate_fallback(query)
             if self._is_supplier_product_lookup(query):
+                return self._structured_lookup_fallback(query)
+            if self._is_structured_record_lookup(query):
+                if self._mentions_policy_question(query):
+                    return self._mixed_sql_and_policy_plan(query)
                 return self._structured_lookup_fallback(query)
             raise PlanningOutputError("Planner returned invalid or unusable output.") from error
 
@@ -206,6 +274,11 @@ class QueryPlanner:
             plan = self._aggregate_fallback(query)
         elif self._is_supplier_product_lookup(query):
             plan = self._structured_lookup_fallback(query)
+        elif self._is_structured_record_lookup(query) and not self._requires_two_hop_shared_supplier_path(query):
+            if self._mentions_policy_question(query):
+                plan = self._mixed_sql_and_policy_plan(query)
+            else:
+                plan = self._structured_lookup_fallback(query)
         # Some local instruct models classify an ordinary factual question as
         # unsupported solely because they cannot see the indexed corpus. Keep
         # unsupported reserved for the explicit unsupported intent; a generic

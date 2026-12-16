@@ -605,3 +605,119 @@ def test_external_source_result_limit_timeout_and_write_rejection() -> None:
                     "VALUES ('TEST_FORBIDDEN', 'Test', 'اختبار')"
                 )
             connection.rollback()
+
+
+def test_order_and_return_templates_are_parameterized_and_valid() -> None:
+    provider = StubProvider(error=OllamaUnavailableError("not needed for template"))
+    gateway = SafeSQLGateway(provider=provider)
+
+    ord_sql = gateway.generate(
+        SQLGenerationRequest(question="Who placed ORD-0001, and what is its total amount?")
+    )
+    ord_val = gateway.validate(ord_sql)
+    assert ord_val.valid
+    assert set(ord_val.allowed_tables) == {"customers", "orders"}
+    assert ord_sql.parameters == {"order_id": "ORD-0001"}
+
+    ret_sql = gateway.generate(
+        SQLGenerationRequest(question="Return RET-0001 was requested 3 days after delivery.")
+    )
+    ret_val = gateway.validate(ret_sql)
+    assert ret_val.valid
+    assert set(ret_val.allowed_tables) == {"orders", "returns"}
+    assert ret_sql.parameters == {"return_id": "RET-0001"}
+
+
+def test_reasoning_adapter_handles_joined_sql_and_zero_rows(monkeypatch) -> None:
+    from atlas_rag.graph.service import KnowledgeGraphService
+    from atlas_rag.reasoning.adapters import ReasoningAdapters
+    from atlas_rag.reasoning import adapters as adapters_module
+
+    workspace_id = uuid4()
+    source_id = uuid4()
+    run_id = uuid4()
+
+    class FakeGateway:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def generate(self, req):
+            return GeneratedSQL(
+                sql="SELECT o.order_id, c.name_en FROM ecommerce.orders AS o JOIN ecommerce.customers AS c ON c.customer_id = o.customer_id WHERE o.order_id = %(order_id)s LIMIT 10",
+                parameters={"order_id": "ORD-0001"},
+            )
+
+        def execute(self, generated, *, workspace_id, source_id, query_run_id):
+            return SQLExecutionResult(
+                workspace_id=workspace_id,
+                source_id=source_id,
+                query_run_id=query_run_id,
+                columns=(ColumnMetadata(name="order_id", type="text"),),
+                rows=self._rows,
+                row_count=len(self._rows),
+                truncated=False,
+                validated_sql=generated.sql,
+                trace={"tables": "customers,orders", "parameter_names": "order_id"},
+            )
+
+        def to_evidence(self, result, *, table):
+            return sql_evidence_chunks(
+                workspace_id=result.workspace_id,
+                source_id=result.source_id,
+                query_run_id=result.query_run_id,
+                table=table,
+                rows=result.rows,
+            )
+
+    class FakeSession:
+        def scalars(self, stmt):
+            return SimpleNamespace(all=lambda: self._stored)
+
+    class FakeGraphService:
+        def build_from_synthetic_dataset(self, *args, **kwargs):
+            return {"entities": 0, "relationships": 0, "evidence_links": 0}
+
+    monkeypatch.setattr(adapters_module, "persist_evidence", lambda s, w, c: len(c))
+
+    adapter_zero = ReasoningAdapters(
+        session=FakeSession(),
+        workspace_id=workspace_id,
+        source_id=source_id,
+        graph_service=FakeGraphService(),
+        sql_gateway=FakeGateway(()),
+        query_run_id=run_id,
+    )
+    assert adapter_zero.text_to_sql(query="Who placed ORD-9999?", result_limit=10) == ()
+    assert adapter_zero.last_sql_trace is not None
+    assert adapter_zero.last_sql_trace["sql_outcome"] == "executed_zero_rows"
+
+    fake_session = FakeSession()
+    adapter_hit = ReasoningAdapters(
+        session=fake_session,
+        workspace_id=workspace_id,
+        source_id=source_id,
+        graph_service=FakeGraphService(),
+        sql_gateway=FakeGateway(({"order_id": "ORD-0001", "name_en": "Ziad Hany"},)),
+        query_run_id=run_id,
+    )
+    chunks = sql_evidence_chunks(
+        workspace_id=workspace_id,
+        source_id=source_id,
+        query_run_id=run_id,
+        table="orders",
+        rows=({"order_id": "ORD-0001", "name_en": "Ziad Hany"},),
+    )
+    fake_session._stored = [
+        SimpleNamespace(
+            id=chunks[0].evidence_id,
+            workspace_id=workspace_id,
+            source_id=source_id,
+            document_id=None,
+            content=chunks[0].normalized_content,
+            provenance=chunks[0].provenance.model_dump(mode="json", by_alias=True),
+        )
+    ]
+    refs = adapter_hit.text_to_sql(query="Who placed ORD-0001?", result_limit=10)
+    assert len(refs) == 1
+    assert refs[0].provenance["table"] == "orders"
+    assert adapter_hit.last_sql_trace["sql_outcome"] == "executed_with_rows"

@@ -18,7 +18,7 @@ class Citation(BaseModel):
 class GroundedAnswer(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    status: Literal["supported", "insufficient", "conflicting"]
+    status: Literal["supported", "partially_supported", "insufficient", "conflicting"]
     answer: str = Field(min_length=1, max_length=10000)
     citations: tuple[Citation, ...] = Field(default_factory=tuple)
     language: Literal["ar", "en"] = "en"

@@ -15,6 +15,7 @@ from atlas_rag.reasoning.contracts import EvidenceRef
 from atlas_rag.retrieval.bm25 import search_bm25
 from atlas_rag.retrieval.dense import search_dense
 from atlas_rag.retrieval.hybrid import search_hybrid
+from atlas_rag.sql_gateway.allowlist import PRIMARY_KEYS
 from atlas_rag.sql_gateway.contracts import SQLGenerationRequest
 from atlas_rag.sql_gateway.gateway import SafeSQLGateway
 from atlas_rag.ingestion.evidence import persist_evidence
@@ -59,6 +60,7 @@ class ReasoningAdapters:
         self.graph_service = graph_service
         self.sql_gateway = sql_gateway
         self.query_run_id = query_run_id
+        self.last_sql_trace: dict[str, object] | None = None
 
     def dense(self, *, query: str, result_limit: int, **kwargs) -> tuple[EvidenceRef, ...]:
         hits = search_dense(
@@ -158,8 +160,29 @@ class ReasoningAdapters:
             for row in evidence_rows
         )
 
+    @staticmethod
+    def _select_primary_table(
+        executed_tables: tuple[str, ...],
+        rows: tuple[dict[str, object], ...],
+    ) -> str:
+        if len(executed_tables) == 1:
+            return executed_tables[0]
+        if rows:
+            sample = rows[0]
+            priority = ("returns", "order_items", "payments", "orders", "products", "suppliers", "customers")
+            ordered = tuple(t for t in priority if t in executed_tables) + tuple(
+                t for t in executed_tables if t not in priority
+            )
+            for table in ordered:
+                pk_cols = PRIMARY_KEYS.get(table, ())
+                if pk_cols and all(col in sample for col in pk_cols):
+                    return table
+        return executed_tables[0]
+
     def text_to_sql(self, *, query: str, result_limit: int, **kwargs) -> tuple[EvidenceRef, ...]:
+        self.last_sql_trace = None
         if self.source_id is None:
+            self.last_sql_trace = {"sql_outcome": "source_unavailable"}
             raise ValueError("sql_source_not_configured")
         generated = self.sql_gateway.generate(
             SQLGenerationRequest(question=query)
@@ -175,9 +198,21 @@ class ReasoningAdapters:
             for table in result.trace["tables"].split(",")
             if table
         )
-        if len(executed_tables) != 1:
-            raise ValueError("Multi-hop SQL evidence requires exactly one executed table.")
-        chunks = self.sql_gateway.to_evidence(result, table=executed_tables[0])
+        if not executed_tables:
+            raise ValueError("SQL execution did not reference an allowlisted table.")
+        primary_table = self._select_primary_table(executed_tables, result.rows)
+        self.last_sql_trace = {
+            "sql_outcome": "executed_with_rows" if result.row_count > 0 else "executed_zero_rows",
+            "validated_sql": result.validated_sql,
+            "tables": list(executed_tables),
+            "primary_table": primary_table,
+            "row_count": result.row_count,
+            "truncated": result.truncated,
+            "parameter_names": result.trace.get("parameter_names", ""),
+        }
+        if result.row_count == 0:
+            return ()
+        chunks = self.sql_gateway.to_evidence(result, table=primary_table)
         persist_evidence(self.session, self.workspace_id, chunks)
         dataset_path = Path(__file__).resolve().parents[3] / "data" / "synthetic" / "v1.0.0" / "dataset.json"
         if dataset_path.is_file():

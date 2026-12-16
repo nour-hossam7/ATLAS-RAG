@@ -349,3 +349,209 @@ def test_grounded_sql_count_replaces_model_citation_not_in_current_evidence() ->
 
     assert answer.status == "supported"
     assert answer.citations[0].evidence_id == evidence_id
+
+
+def test_question_echo_is_never_returned_as_answer() -> None:
+    question = "Who placed ORD-0001, and what is its total amount?"
+    evidence_id = uuid4()
+    item = evidence(uuid4(), evidence_id, "Returns window is 14 calendar days.")
+    provider = StubProvider(
+        GenerationResult(
+            model="qwen3:4b",
+            text="{}",
+            structured=GroundedAnswer(
+                status="insufficient",
+                answer=question,
+                citations=(),
+                language="en",
+            ),
+        )
+    )
+    answer = GroundedGenerator(provider=provider).generate(
+        question=question,
+        language="en",
+        evidence=(item,),
+    )
+    assert answer.status == "insufficient"
+    assert answer.answer != question
+    assert "not enough evidence" in answer.answer.lower()
+
+
+def test_multipart_answer_with_unknown_second_claim_is_partially_supported() -> None:
+    question = (
+        "Return RET-0001 was requested 3 days after delivery. "
+        "Is that within the policy window, and how long after approval may a refund take?"
+    )
+    evidence_id = uuid4()
+    item = evidence(
+        uuid4(),
+        evidence_id,
+        "A customer may request a return within 14 calendar days after delivery.",
+    )
+    provider = StubProvider(
+        GenerationResult(
+            model="qwen3:4b",
+            text="{}",
+            structured=GroundedAnswer(
+                status="supported",
+                answer=(
+                    "Yes. The return request is within the 14-calendar-day eligibility window. "
+                    "However, the available policy evidence does not specify how long a refund takes after approval."
+                ),
+                citations=(Citation(evidence_id=evidence_id, label="Returns Policy Page 1"),),
+                language="en",
+            ),
+        )
+    )
+    answer = GroundedGenerator(provider=provider).generate(
+        question=question,
+        language="en",
+        evidence=(item,),
+    )
+    assert answer.status == "partially_supported"
+    assert len(answer.citations) == 1
+
+
+def test_unsupported_refund_duration_hallucination_is_rejected() -> None:
+    question = (
+        "Return RET-0001 was requested 3 days after delivery. "
+        "Is that within the policy window, and how long after approval may a refund take?"
+    )
+    evidence_id = uuid4()
+    item = evidence(
+        uuid4(),
+        evidence_id,
+        "A customer may request a return within 14 calendar days after delivery.",
+    )
+    provider = StubProvider(
+        GenerationResult(
+            model="qwen3:4b",
+            text="{}",
+            structured=GroundedAnswer(
+                status="supported",
+                answer="Yes, it is within the policy window. A refund may take up to 14 days after approval.",
+                citations=(Citation(evidence_id=evidence_id, label="Returns Policy Page 1"),),
+                language="en",
+            ),
+        )
+    )
+    with pytest.raises(GroundedGenerationError, match="claims not supported"):
+        GroundedGenerator(provider=provider).generate(
+            question=question,
+            language="en",
+            evidence=(item,),
+        )
+
+
+def test_arabic_question_number_extrapolated_to_missing_refund_claim_is_rejected() -> None:
+    question = "هل طلب الإرجاع خلال 3 أيام بعد التسليم مقبول ضمن السياسة، وكم يوماً يستغرق استرداد المبلغ بعد الموافقة؟"
+    evidence_id = uuid4()
+    item = evidence(
+        uuid4(),
+        evidence_id,
+        "يمكن للعميل طلب الإرجاع خلال 14 يوماً تقويمياً بعد التسليم.",
+    )
+    provider = StubProvider(
+        GenerationResult(
+            model="qwen3:4b",
+            text="{}",
+            structured=GroundedAnswer(
+                status="supported",
+                answer="نعم، يُسمح بالطلب خلال 14 يوماً تقويمياً من تاريخ التسليم. يستغرق استرداد المبلغ بعد الموافقة 3 أيام.",
+                citations=(Citation(evidence_id=evidence_id, label="صفحة 1"),),
+                language="ar",
+            ),
+        )
+    )
+    with pytest.raises(GroundedGenerationError, match="claims not supported"):
+        GroundedGenerator(provider=provider).generate(
+            question=question,
+            language="ar",
+            evidence=(item,),
+        )
+
+
+def test_arabic_multipart_answer_with_feminine_disclaimer_is_partially_supported() -> None:
+    question = "هل يمكن إرجاع منتج خلال 14 يوماً، وكم مدة استرداد الأموال بعد الموافقة؟"
+    evidence_id = uuid4()
+    item = evidence(
+        uuid4(),
+        evidence_id,
+        "سياسة الإرجاع: يمكن إرجاع المنتج خلال 14 يومًا تقويميًا من تاريخ التسليم.",
+    )
+    provider = StubProvider(
+        GenerationResult(
+            model="qwen3:4b",
+            text="{}",
+            structured=GroundedAnswer(
+                status="supported",
+                answer=(
+                    "نعم، يمكن إرجاع المنتج خلال 14 يومًا تقويميًا من تاريخ التسليم. "
+                    "لا تُحدد السياسة مدة استرداد الأموال بعد الموافقة."
+                ),
+                citations=(Citation(evidence_id=evidence_id, label="صفحة 1"),),
+                language="ar",
+            ),
+        )
+    )
+    answer = GroundedGenerator(provider=provider).generate(
+        question=question,
+        language="ar",
+        evidence=(item,),
+    )
+    assert answer.status == "partially_supported"
+    assert len(answer.citations) == 1
+
+    comma_joined = StubProvider(
+        GenerationResult(
+            model="qwen3:4b",
+            text="{}",
+            structured=GroundedAnswer(
+                status="partially_supported",
+                answer=(
+                    "نعم، يمكن إرجاع المنتج خلال 14 يومًا تقويميًا من تاريخ التسليم، "
+                    "وكمدة استرداد الأموال بعد الموافقة لا تُحدد في السياسة."
+                ),
+                citations=(Citation(evidence_id=evidence_id, label="صفحة 1"),),
+                language="ar",
+            ),
+        )
+    )
+    comma_answer = GroundedGenerator(provider=comma_joined).generate(
+        question=question,
+        language="ar",
+        evidence=(item,),
+    )
+    assert comma_answer.status == "partially_supported"
+    assert len(comma_answer.citations) == 1
+
+
+def test_arabic_question_with_english_excel_evidence_receives_cross_lingual_guidance() -> None:
+    question = "ما شركة الشحن للطلب ORD-1003؟"
+    evidence_id = uuid4()
+    item = evidence(
+        uuid4(),
+        evidence_id,
+        "order_id: ORD-1003 | carrier: FastShip Express | status: Shipped",
+    )
+    provider = StubProvider(
+        GenerationResult(
+            model="qwen3:4b",
+            text="{}",
+            structured=GroundedAnswer(
+                status="supported",
+                answer="شركة الشحن للطلب ORD-1003 هي FastShip Express.",
+                citations=(Citation(evidence_id=evidence_id, label="Shipments Row 4"),),
+                language="ar",
+            ),
+        )
+    )
+    answer = GroundedGenerator(provider=provider).generate(
+        question=question,
+        language="ar",
+        evidence=(item,),
+    )
+    assert answer.status == "supported"
+    assert len(answer.citations) == 1
+    assert "إذا كانت الأدلة المسترجعة مكتوبة بالإنجليزية" in (provider.system or "")
+

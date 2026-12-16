@@ -1,6 +1,9 @@
-# ATLAS RAG
+# ELORA
 
-ATLAS RAG is a multi-source, evidence-grounded question answering workspace. It combines PDF and Excel ingestion, local multilingual E5 embeddings, PostgreSQL/pgvector dense search, PostgreSQL-backed BM25, reciprocal-rank fusion, evidence-linked graph traversal, and validated read-only SQL queries. The application API is FastAPI; the workspace UI is Next.js with English and Arabic direction support.
+**Your Knowledge. One Intelligence.**
+*Connect knowledge. Discover answers. Think deeper.*
+
+ELORA is an intelligent, local-first, bilingual (Arabic and English), multi-source knowledge and reasoning platform. It combines PDF and Excel ingestion, local multilingual E5 embeddings, PostgreSQL/pgvector dense search, PostgreSQL-backed BM25, reciprocal-rank fusion, evidence-linked graph traversal, and validated read-only SQL queries. The application API is FastAPI (`atlas_rag`); the workspace UI is Next.js with English and Arabic direction support.
 
 ## Local development
 
@@ -42,7 +45,7 @@ The versioned API supports workspace listing/creation, PDF and Excel file upload
 - `GET /api/v1/query-runs/{run_id}` and `/steps`
 - WebSocket `/api/v1/query-runs/{run_id}/events?after={sequence}`
 
-External SQL sources use a read-only credential and an allowlisted, validated `SELECT` path; they are separate from the ATLAS application database. The configured Ollama model provides query planning and grounded generation. Local E5 embeddings use the pinned multilingual E5 Small model; retrieval works independently of a locally hosted LLM.
+External SQL sources use a read-only credential and an allowlisted, validated `SELECT` path; they are separate from the ELORA application database. The configured Ollama model provides query planning and grounded generation. Local E5 embeddings use the pinned multilingual E5 Small model; retrieval works independently of a locally hosted LLM.
 
 ## Evaluation and verification
 

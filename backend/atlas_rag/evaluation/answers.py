@@ -106,7 +106,7 @@ def run_answer_evaluation(
     case_results: list[dict[str, Any]] = []
     for case in cases:
         run = run_by_question.get(_case_run_key(case["question"]))
-        if run is None or run.answer_status not in {"supported", "insufficient", "conflicting"}:
+        if run is None or run.answer_status not in {"supported", "partially_supported", "insufficient", "conflicting"}:
             case_results.append({"case_id": case["case_id"], "status": "not_run"})
             continue
 

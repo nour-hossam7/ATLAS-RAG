@@ -152,7 +152,7 @@ class ExecutionPlan(BaseModel):
             "semantic_retrieval": {"dense_retrieval", "hybrid_retrieval"},
             "exact_keyword": {"bm25_retrieval", "hybrid_retrieval"},
             "hybrid_retrieval": {"hybrid_retrieval"},
-            "relationship_multi_hop": {"knowledge_graph", "multi_hop", "hybrid_retrieval"},
+            "relationship_multi_hop": {"knowledge_graph", "multi_hop", "hybrid_retrieval", "text_to_sql"},
             "structured_analytical": {"text_to_sql"},
             "clarification": set(),
             "unsupported": set(),

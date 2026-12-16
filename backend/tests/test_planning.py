@@ -492,3 +492,38 @@ def test_schema_constrained_generation_is_requested() -> None:
     QueryPlanner(provider=provider).plan("Find policy")
     assert provider.schema is ExecutionPlan
     assert "read-only SQL" in (provider.system or "")
+
+
+def test_order_lookup_routes_to_text_to_sql() -> None:
+    query = "Who placed ORD-0001, and what is its total amount?"
+    misclassified = ExecutionPlan(
+        status="unsupported",
+        original_query=query,
+        detected_language="en",
+        intent="unsupported",
+        explanation="Misclassified order question.",
+        steps=(),
+    )
+    plan = QueryPlanner(provider=StubProvider(misclassified), settings=Settings()).plan(query)
+    assert plan.status == "ready"
+    assert plan.intent == "structured_analytical"
+    assert len(plan.steps) == 1
+    assert plan.steps[0].operation == "text_to_sql"
+    assert plan.steps[0].query == query
+
+
+def test_mixed_return_record_and_policy_routes_to_sql_and_hybrid() -> None:
+    query = (
+        "Return RET-0001 was requested 3 days after delivery. "
+        "Is that within the policy window, and how long after approval may a refund take?"
+    )
+    planner = QueryPlanner(
+        provider=StubProvider(error=OllamaGenerationError("fallback")),
+        settings=Settings(),
+    )
+    plan = planner.plan(query)
+    assert plan.status == "ready"
+    assert plan.intent == "relationship_multi_hop"
+    operations = [s.operation for s in plan.steps]
+    assert operations == ["text_to_sql", "hybrid_retrieval"]
+    assert plan.steps[1].result_limit >= 4

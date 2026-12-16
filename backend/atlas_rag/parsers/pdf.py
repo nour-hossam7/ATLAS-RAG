@@ -89,13 +89,29 @@ def _language_of(text: str) -> str:
     return detect_language(text)
 
 
-def _restore_arabic_visual_order(text: str) -> str:
-    """Restore logical Arabic order in PDFs generated with pre-shaped visual text.
+def _logical_arabic_score(text: str) -> int:
+    """Score how closely an Arabic line matches standard logical word order."""
+    score = 0
+    for token in re.findall(r"[\u0621-\u064a\u0671]+", text):
+        if len(token) >= 4 and token.startswith(("ال", "وال", "بال", "كال", "فال", "لل")):
+            score += 2
+        if len(token) >= 3 and token.endswith(("ة", "ى", "اً", "يا")):
+            score += 2
+        if len(token) >= 4 and token.endswith("لا"):
+            score -= 3
+        if len(token) >= 3 and token.startswith("ة"):
+            score -= 3
+    if re.search(r"^\s*[.،؛؟!]", text):
+        score -= 2
+    return score
 
-    pypdf's layout extraction preserves the Arabic Indic digit run, but PDFs whose
-    producer stored `get_display` output expose Arabic lines in visual order. Apply
-    the inverse bidi pass line by line so English metadata and numeric runs remain
-    intact.
+
+def _restore_arabic_visual_order(text: str) -> str:
+    """Restore logical Arabic order only when extracted lines are in visual order.
+
+    Pre-shaped visual PDFs emit Arabic Presentation Forms (U+FB50..U+FEFC) or
+    reversed letter sequences; standard logical-order PDFs already yield readable
+    Unicode Arabic in layout mode and must not be inverted.
     """
     arabic_ranges = (
         (0x0600, 0x06FF),
@@ -112,10 +128,20 @@ def _restore_arabic_visual_order(text: str) -> str:
             for lower, upper in arabic_ranges
         )
 
-    return "\n".join(
-        get_display(line.strip(), base_dir="R") if contains_arabic(line) else line.strip()
-        for line in text.splitlines()
-    )
+    def is_visual_arabic_line(line: str) -> bool:
+        if any(0xFB50 <= ord(ch) <= 0xFEFC for ch in line):
+            return True
+        flipped = get_display(line, base_dir="R")
+        return _logical_arabic_score(flipped) > _logical_arabic_score(line)
+
+    output_lines: list[str] = []
+    for raw_line in text.splitlines():
+        stripped = raw_line.strip()
+        if contains_arabic(stripped) and is_visual_arabic_line(stripped):
+            output_lines.append(get_display(stripped, base_dir="R"))
+        else:
+            output_lines.append(stripped)
+    return "\n".join(output_lines)
 
 
 def parse_pdf(data: bytes) -> ParsedPDF:

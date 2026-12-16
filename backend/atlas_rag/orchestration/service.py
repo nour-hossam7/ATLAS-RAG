@@ -47,6 +47,22 @@ def _localized_insufficient(language: str) -> str:
     return "لا تتوفر أدلة كافية للإجابة عن هذا السؤال." if language == "ar" else "There is not enough evidence to answer this question."
 
 
+def _localized_sql_no_match(language: str) -> str:
+    return (
+        "لم يتم العثور على سجل مطابق في قاعدة بيانات SQL المتصلة لهذا الاستعلام."
+        if language == "ar"
+        else "No matching record was found in the connected SQL database for this query."
+    )
+
+
+def _localized_sql_unavailable(language: str) -> str:
+    return (
+        "مصدر SQL غير متاح أو غير مهيأ في مساحة العمل هذه."
+        if language == "ar"
+        else "The external SQL source is unavailable or not configured in this workspace."
+    )
+
+
 def _safe_clarification(plan: ExecutionPlan, language: str) -> str:
     return plan.clarification_question or _localized_insufficient(language)
 
@@ -174,14 +190,35 @@ def _plan_executor(
             )
         else:
             row = step_rows.get(step.step_id)
+            extra_metadata = dict(metadata)
+            if operation == "text_to_sql":
+                if status == "completed" and adapters.last_sql_trace:
+                    extra_metadata.update(adapters.last_sql_trace)
+                elif status != "completed":
+                    err_code = str(metadata.get("error_code", ""))
+                    if "Unsafe" in err_code:
+                        extra_metadata["sql_outcome"] = "blocked_unsafe"
+                    elif "Configuration" in err_code or adapters.source_id is None:
+                        extra_metadata["sql_outcome"] = "source_unavailable"
+                    else:
+                        extra_metadata["sql_outcome"] = "execution_failed"
+            event_payload = {**step_metadata, **extra_metadata}
             if row is not None:
                 row.status = "completed" if status == "completed" else "failed"
-                row.safe_summary = (
-                    f"{operation} returned {metadata.get('evidence_count', 0)} evidence items"
-                    if status == "completed" else f"{operation} failed"
-                )
+                if operation == "text_to_sql" and status == "completed":
+                    row_count = extra_metadata.get("row_count", metadata.get("evidence_count", 0))
+                    row.safe_summary = (
+                        f"text_to_sql returned {row_count} row(s)"
+                        if row_count
+                        else "text_to_sql returned 0 matching rows"
+                    )
+                else:
+                    row.safe_summary = (
+                        f"{operation} returned {metadata.get('evidence_count', 0)} evidence items"
+                        if status == "completed" else f"{operation} failed"
+                    )
                 row.error_code = metadata.get("error_code")
-                row.metadata_json = {**step_metadata, **metadata}
+                row.metadata_json = {**step_metadata, **extra_metadata}
                 session.commit()
             _emit(run.id, f"{stage}.{status}", event_payload)
 
@@ -246,6 +283,37 @@ def execute_query_run(session: Session, run_id: UUID) -> None:
                 run.workspace_id,
                 plan,
             )
+            # If a single-step structured SQL lookup returned zero evidence (e.g., record
+            # exists only in uploaded Excel/PDF sources rather than external PostgreSQL),
+            # fall back to bounded hybrid retrieval over the workspace's indexed corpus.
+            if (
+                not reasoning.evidence
+                and len(plan.steps) == 1
+                and plan.steps[0].operation == "text_to_sql"
+            ):
+                fallback_plan = ExecutionPlan(
+                    status="ready",
+                    original_query=run.question,
+                    detected_language=plan.detected_language,
+                    intent="general_document",
+                    explanation="Fallback hybrid retrieval over indexed Excel and PDF workspace evidence.",
+                    steps=(
+                        PlanStep(
+                            step_id="fallback_corpus_search",
+                            operation="hybrid_retrieval",
+                            query=run.question,
+                            result_limit=min(6, get_settings().retrieval_top_k),
+                            rationale="Search uploaded Excel/PDF sources after SQL returned no matching rows.",
+                        ),
+                    ),
+                )
+                fallback_reasoning = _plan_executor(session, run, fallback_plan).execute(
+                    run.workspace_id,
+                    fallback_plan,
+                )
+                if fallback_reasoning.evidence:
+                    reasoning = fallback_reasoning
+                    failures.clear()
             failures.extend(
                 result.error_code or "step_failed"
                 for result in reasoning.steps
@@ -285,9 +353,28 @@ def execute_query_run(session: Session, run_id: UUID) -> None:
             )
 
             if not selected:
+                sql_steps = [
+                    row for row in session.scalars(
+                        select(QueryStep).where(
+                            QueryStep.query_run_id == run.id,
+                            QueryStep.stage == "text_to_sql",
+                        )
+                    ).all()
+                ]
+                sql_outcomes = {
+                    step.metadata_json.get("sql_outcome")
+                    for step in sql_steps
+                    if isinstance(step.metadata_json, dict)
+                }
+                if "source_unavailable" in sql_outcomes:
+                    empty_text = _localized_sql_unavailable(language)
+                elif "executed_zero_rows" in sql_outcomes and not failures:
+                    empty_text = _localized_sql_no_match(language)
+                else:
+                    empty_text = _localized_insufficient(language)
                 answer = GroundedAnswer(
                     status="insufficient",
-                    answer=_localized_insufficient(language),
+                    answer=empty_text,
                     citations=(),
                     language=language,
                 )

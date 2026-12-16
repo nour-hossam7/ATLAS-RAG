@@ -763,3 +763,98 @@ def test_hybrid_pgvector_and_bm25_integration(
             engine=cpu_e5_engine,
         )
         assert filtered.complete
+
+
+def test_arabic_bm25_normalization_handles_alef_diacritics_digits_and_prefixes() -> None:
+    from atlas_rag.retrieval.bm25 import normalize_bm25_tokens
+    from atlas_rag.retrieval.hybrid import expand_bilingual_bm25_query
+
+    doc_tokens = set(
+        normalize_bm25_tokens(
+            tokenize_text("سياسة الإرجاع: خلال ١٤ يومًا، الشحن القياسي مجاني.")
+        )
+    )
+    query_tokens = set(
+        normalize_bm25_tokens(
+            tokenize_text("ما مده ارجاع خلال 14 يوما للشحن المجاني؟")
+        )
+    )
+    assert {"ارجاع", "14", "يوما", "شحن", "مجاني"}.issubset(doc_tokens)
+    assert {"ارجاع", "14", "يوما", "شحن", "مجاني"}.issubset(query_tokens)
+
+    expanded_ar = expand_bilingual_bm25_query("ما رسوم الشحن القياسي؟")
+    assert "shipping" in expanded_ar
+    assert "fee" in expanded_ar
+    expanded_en = expand_bilingual_bm25_query("What is the return window?")
+    assert "ارجاع" in expanded_en
+
+
+def test_bilingual_expansion_skips_exact_business_ids_and_hybrid_prioritizes_id_hits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from atlas_rag.retrieval.contracts import EvidenceHit
+    from atlas_rag.retrieval.hybrid import expand_bilingual_bm25_query
+
+    id_query = "ما شركة الشحن للطلب ORD-1003؟"
+    assert expand_bilingual_bm25_query(id_query) == id_query
+
+    workspace_id = uuid4()
+    policy_id = uuid4()
+    excel_id = uuid4()
+    source_policy = uuid4()
+    source_excel = uuid4()
+    doc_policy = uuid4()
+    doc_excel = uuid4()
+
+    policy_hit = EvidenceHit(
+        evidence_id=policy_id,
+        workspace_id=workspace_id,
+        score=0.88,
+        channel="dense",
+        source_id=source_policy,
+        document_id=doc_policy,
+        content="سياسة الشحن القياسي والتوصيل للطلبات",
+        provenance={"page": 1},
+    )
+    excel_hit = EvidenceHit(
+        evidence_id=excel_id,
+        workspace_id=workspace_id,
+        score=9.5,
+        channel="bm25",
+        source_id=source_excel,
+        document_id=doc_excel,
+        content="order_id: ORD-1003 | carrier: FastShip Express | status: Shipped",
+        provenance={"sheet": "Shipments", "row": 4},
+    )
+
+    monkeypatch.setattr(
+        "atlas_rag.retrieval.hybrid.search_dense",
+        lambda *args, **kwargs: [policy_hit],
+    )
+    monkeypatch.setattr(
+        "atlas_rag.retrieval.hybrid.search_bm25",
+        lambda *args, **kwargs: [
+            EvidenceHit(
+                evidence_id=policy_id,
+                workspace_id=workspace_id,
+                score=3.0,
+                channel="bm25",
+                source_id=source_policy,
+                document_id=doc_policy,
+                content="سياسة الشحن القياسي والتوصيل للطلبات",
+                provenance={"page": 1},
+            ),
+            excel_hit,
+        ],
+    )
+
+    result = search_hybrid(
+        session=None,  # type: ignore[arg-type]
+        workspace_id=workspace_id,
+        query=id_query,
+        top_k=2,
+        candidate_count=10,
+    )
+    assert len(result.hits) == 2
+    assert result.hits[0].evidence_id == excel_id
+    assert "ORD-1003" in result.hits[0].content

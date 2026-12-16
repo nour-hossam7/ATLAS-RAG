@@ -101,7 +101,7 @@ def validate_citations_detailed(
             raise CitationValidationError("ambiguous_context_evidence", reference.evidence_id)
         supplied_by_id[reference.evidence_id] = reference
 
-    if answer.status == "supported" and not answer.citations:
+    if answer.status in {"supported", "partially_supported"} and not answer.citations:
         raise CitationValidationError("supported_answer_requires_citation")
     if answer.status == "insufficient" and answer.citations:
         raise CitationValidationError("insufficient_answer_must_not_cite")

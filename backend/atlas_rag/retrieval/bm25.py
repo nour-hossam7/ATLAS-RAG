@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass
@@ -26,9 +27,27 @@ from atlas_rag.db.models import (
 from atlas_rag.normalization.text import NORMALIZATION_VERSION, normalize_text
 from atlas_rag.retrieval.contracts import EvidenceHit
 
-TOKENIZER_VERSION = f"atlas-unicode-terms-v1:{NORMALIZATION_VERSION}"
+TOKENIZER_VERSION = f"atlas-unicode-terms-v2:{NORMALIZATION_VERSION}"
 INDEX_INSERT_BATCH_SIZE = 250
 POSTING_FETCH_SIZE = 512
+_ARABIC_CHAR_RE = re.compile(r"[\u0600-\u06ff]")
+_ARABIC_DIACRITICS_RE = re.compile(r"[\u064b-\u065f\u0670\u0640]")
+_ARABIC_LETTER_NORM = str.maketrans({
+    "أ": "ا",
+    "إ": "ا",
+    "آ": "ا",
+    "ٱ": "ا",
+    "ى": "ي",
+    "ة": "ه",
+    "ؤ": "و",
+    "ئ": "ي",
+    "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4",
+    "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9",
+    "۰": "0", "۱": "1", "۲": "2", "۳": "3", "۴": "4",
+    "۵": "5", "۶": "6", "۷": "7", "۸": "8", "۹": "9",
+})
+_ARABIC_DIGIT_RE = re.compile(r"[٠-٩۰-۹]")
+_ARABIC_PREFIXES = ("وال", "بال", "كال", "فال", "لل", "ال")
 
 
 class BM25IndexBuildError(RuntimeError):
@@ -71,8 +90,28 @@ def tokenize_text(value: str) -> list[str]:
     return tokens
 
 
+def normalize_bm25_tokens(tokens: list[str]) -> list[str]:
+    """Normalize Arabic orthographic variants, digits, and common prefixes for BM25."""
+    normalized_tokens: list[str] = []
+    for token in tokens:
+        if _ARABIC_CHAR_RE.search(token) or _ARABIC_DIGIT_RE.search(token):
+            cleaned = _ARABIC_DIACRITICS_RE.sub("", token).translate(_ARABIC_LETTER_NORM)
+            if not cleaned:
+                continue
+            normalized_tokens.append(cleaned)
+            for prefix in _ARABIC_PREFIXES:
+                if cleaned.startswith(prefix) and len(cleaned) - len(prefix) >= 3:
+                    stem = cleaned[len(prefix) :]
+                    if stem != cleaned:
+                        normalized_tokens.append(stem)
+                    break
+        else:
+            normalized_tokens.append(token)
+    return normalized_tokens
+
+
 def term_frequencies(value: str) -> Counter[str]:
-    return Counter(tokenize_text(value))
+    return Counter(normalize_bm25_tokens(tokenize_text(value)))
 
 
 def document_length(frequencies: Counter[str]) -> int:
@@ -363,7 +402,7 @@ def search_bm25(
     """Score active-version postings with BM25 in Python using one MVCC-consistent SQL read."""
     if not isinstance(query, str):
         raise ValueError("query must be a string")
-    terms = tuple(dict.fromkeys(tokenize_text(query)))
+    terms = tuple(dict.fromkeys(normalize_bm25_tokens(tokenize_text(query))))
     if not terms:
         return []
 

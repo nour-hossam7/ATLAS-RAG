@@ -265,3 +265,19 @@ def test_database_persistence_duplicate_retry_and_failure_statuses(postgres_sess
         .where(IngestionJob.id.is_(None))
     )
     assert orphan_sources == 0
+
+
+def test_logical_arabic_lines_are_not_inverted_by_bidi_restoration() -> None:
+    logical_sample = (
+        "سياسة الإرجاع واسترداد الأموال\n"
+        "يمكن طلب إرجاع المنتج خلال 14 يومًا تقويميًا من تاريخ التسليم.\n"
+        "الشحن القياسي مجاني إذا وصل المجموع إلى 1500 جنيه."
+    )
+    restored = pdf_parser._restore_arabic_visual_order(logical_sample)
+    assert "سياسة الإرجاع واسترداد الأموال" in restored
+    assert "يمكن طلب إرجاع المنتج خلال 14" in restored
+    assert "الشحن القياسي مجاني" in restored
+    assert "ةسايس" not in restored
+
+    visual_sample = "ﻉﺎﺟﺭﻹﺍ ﺔﺳﺎﻴﺳ"
+    assert "سياسة الإرجاع" in normalize_text(pdf_parser._restore_arabic_visual_order(visual_sample))
