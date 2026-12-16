@@ -117,6 +117,7 @@ def ingest_pdf(
                 pdf_evidence_chunks(
                     source_id=source.id,
                     document_id=document.id,
+                    workspace_id=source.workspace_id,
                     parsed_metadata=document.parsed_metadata,
                 ),
             )
@@ -181,6 +182,7 @@ def ingest_pdf(
                 pdf_evidence_chunks(
                     source_id=source.id,
                     document_id=document.id,
+                    workspace_id=workspace_id,
                     parsed_metadata=document.parsed_metadata,
                 ),
             )

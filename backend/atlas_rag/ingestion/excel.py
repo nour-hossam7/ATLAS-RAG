@@ -64,6 +64,7 @@ def ingest_excel(
             excel_evidence_chunks(
                 source_id=source.id,
                 document_id=document.id,
+                workspace_id=source.workspace_id,
                 filename=document.filename,
                 parsed_metadata=document.parsed_metadata,
             ),
@@ -113,6 +114,7 @@ def ingest_excel(
             excel_evidence_chunks(
                 source_id=source.id,
                 document_id=document.id,
+                workspace_id=workspace_id,
                 filename=normalized_filename,
                 parsed_metadata=metadata,
             ),

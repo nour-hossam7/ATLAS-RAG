@@ -6,6 +6,7 @@ import math
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.orm import Session
 
 from atlas_rag.core.config import Settings, get_settings
@@ -78,9 +79,12 @@ def search_dense(
         statement = statement.where(EvidenceItem.source_id == source_id)
     if document_id is not None:
         statement = statement.where(EvidenceItem.document_id == document_id)
-    rows = session.execute(
-        statement.order_by(distance.asc(), EvidenceItem.id.asc()).limit(limit)
-    ).all()
+    try:
+        rows = session.execute(
+            statement.order_by(distance.asc(), EvidenceItem.id.asc()).limit(limit)
+        ).all()
+    except (OperationalError, InterfaceError) as error:
+        raise DenseRetrievalError("Database retrieval could not be completed.") from error
 
     hits: list[EvidenceHit] = []
     for evidence, cosine_distance in rows:
@@ -88,6 +92,7 @@ def search_dense(
         hits.append(
             EvidenceHit(
                 evidence_id=evidence.id,
+                workspace_id=evidence.workspace_id,
                 score=score,
                 channel="dense",
                 source_id=evidence.source_id,

@@ -5,10 +5,17 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+import asyncio
 from collections import Counter
 from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy.exc import (
+    InterfaceError,
+    InvalidRequestError,
+    OperationalError,
+    ProgrammingError,
+)
 from sqlalchemy import delete, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
@@ -40,6 +47,12 @@ from atlas_rag.retrieval.bm25 import (
     tokenize_text,
 )
 from atlas_rag.retrieval.dense import DenseRetrievalError, search_dense
+from atlas_rag.retrieval.hybrid import (
+    HybridRetrievalError,
+    fuse_rrf,
+    search_hybrid,
+)
+from atlas_rag.retrieval.contracts import EvidenceHit
 
 
 ARABIC_TERMS = "\u062a\u0641\u0627\u062d \u062a\u0641\u0627\u062d \u0633\u064a\u0627\u0633\u0629 \u0627\u0644\u0625\u0631\u062c\u0627\u0639"
@@ -116,6 +129,74 @@ def test_dense_rejects_invalid_query_vectors_before_database_access() -> None:
 
     with pytest.raises(DenseRetrievalError, match="dimension"):
         search_dense(None, uuid4(), "query", engine=InvalidVectorEngine())
+
+
+def test_dense_database_failures_are_typed_and_preserve_cause() -> None:
+    class ValidVectorEngine:
+        model_id = "intfloat/multilingual-e5-small"
+        model_revision = "pinned-config"
+
+        def embed_queries(self, _texts):
+            vector = [0.0] * 384
+            vector[0] = 1.0
+            return [vector]
+
+    class FailingSession:
+        def execute(self, _statement):
+            raise OperationalError("SELECT 1", {}, Exception("database details hidden"))
+
+    with pytest.raises(DenseRetrievalError, match="Database retrieval") as error:
+        search_dense(FailingSession(), uuid4(), "query", engine=ValidVectorEngine())
+    assert isinstance(error.value.__cause__, OperationalError)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        ProgrammingError("SELECT broken", {}, Exception("invalid SQL")),
+        InvalidRequestError("invalid session state"),
+        InterfaceError("SELECT 1", {}, Exception("not a DB connection")),
+    ],
+)
+def test_dense_unrelated_sqlalchemy_errors_are_not_normalized(failure: Exception) -> None:
+    class ValidVectorEngine:
+        model_id = "intfloat/multilingual-e5-small"
+        model_revision = "pinned-config"
+
+        def embed_queries(self, _texts):
+            vector = [0.0] * 384
+            vector[0] = 1.0
+            return [vector]
+
+    class FailingSession:
+        def execute(self, _statement):
+            raise failure
+
+    if isinstance(failure, InterfaceError):
+        with pytest.raises(DenseRetrievalError) as error:
+            search_dense(FailingSession(), uuid4(), "query", engine=ValidVectorEngine())
+        assert isinstance(error.value.__cause__, InterfaceError)
+    else:
+        with pytest.raises(type(failure)):
+            search_dense(FailingSession(), uuid4(), "query", engine=ValidVectorEngine())
+
+
+def test_dense_cancellation_is_not_normalized() -> None:
+    class ValidVectorEngine:
+        model_id = "intfloat/multilingual-e5-small"
+        model_revision = "pinned-config"
+
+        def embed_queries(self, _texts):
+            vector = [0.0] * 384
+            vector[0] = 1.0
+            return [vector]
+
+    class CancelledSession:
+        def execute(self, _statement):
+            raise asyncio.CancelledError()
+
+    with pytest.raises(asyncio.CancelledError):
+        search_dense(CancelledSession(), uuid4(), "query", engine=ValidVectorEngine())
 
 
 @pytest.fixture(scope="session")
@@ -225,6 +306,7 @@ def test_dense_pgvector_ranking_version_filters_and_provenance(
         assert stale.id not in {hit.evidence_id for hit in hits}
         assert all(left.score >= right.score for left, right in zip(hits, hits[1:]))
         assert hits[0].channel == "dense"
+        assert hits[0].workspace_id == workspace_id
         assert hits[0].source_id == source_id
         assert hits[0].document_id is None
         assert hits[0].provenance["page"] == 1
@@ -294,6 +376,7 @@ def test_bm25_postings_scoring_publication_refresh_failure_reader_and_cleanup(
         ) == 1
         apple_hits = search_bm25(session, workspace_id, "apple")
         assert apple_hits[0].evidence_id == docs[0].id
+        assert apple_hits[0].workspace_id == workspace_id
         assert apple_hits[0].index_version_id == first.index_version_id
         assert apple_hits[0].score == pytest.approx(
             bm25_term_score(
@@ -388,3 +471,295 @@ def test_empty_workspace_builds_a_published_empty_index(
     with Session(database_engine) as session:
         assert search_bm25(session, workspace_id, "anything") == []
         assert search_bm25(session, workspace_id, " ") == []
+
+
+def _evidence_hit(
+    evidence_id: UUID,
+    channel: str,
+    score: float,
+    *,
+    provenance: dict | None = None,
+    workspace_id: UUID | None = None,
+) -> EvidenceHit:
+    source_id = UUID(int=900)
+    return EvidenceHit(
+        evidence_id=evidence_id,
+        workspace_id=workspace_id or UUID(int=901),
+        score=score,
+        channel=channel,
+        source_id=source_id,
+        document_id=None,
+        content=f"content-{evidence_id}",
+        provenance=provenance or {"kind": "pdf", "page": 1},
+    )
+
+
+def test_rrf_reference_calculation_and_original_rank_score_preservation() -> None:
+    both = UUID(int=1)
+    dense_only = UUID(int=2)
+    bm25_only = UUID(int=3)
+    dense = [
+        _evidence_hit(both, "dense", 0.91),
+        _evidence_hit(dense_only, "dense", 0.81),
+    ]
+    bm25 = [
+        _evidence_hit(bm25_only, "bm25", 4.2),
+        _evidence_hit(both, "bm25", 3.1),
+    ]
+
+    hits = fuse_rrf(dense, bm25, rrf_k=60.0, top_k=10)
+    by_id = {hit.evidence_id: hit for hit in hits}
+    assert by_id[both].rrf_score == pytest.approx(1 / 61 + 1 / 62)
+    assert by_id[both].dense_rank == 1
+    assert by_id[both].bm25_rank == 2
+    assert by_id[both].dense_score == 0.91
+    assert by_id[both].bm25_score == 3.1
+    assert set(by_id[both].channels) == {"dense", "bm25"}
+    assert by_id[dense_only].channels == ("dense",)
+    assert by_id[bm25_only].channels == ("bm25",)
+    assert by_id[bm25_only].rrf_score == pytest.approx(1 / 61)
+
+
+def test_rrf_deduplicates_and_is_deterministic() -> None:
+    lower = UUID(int=10)
+    higher = UUID(int=20)
+    dense = [
+        _evidence_hit(lower, "dense", 0.5),
+        _evidence_hit(lower, "dense", 0.4),
+        _evidence_hit(higher, "dense", 0.3),
+    ]
+    bm25 = [
+        _evidence_hit(higher, "bm25", 2.0),
+        _evidence_hit(higher, "bm25", 1.0),
+    ]
+    hits = fuse_rrf(dense, bm25, rrf_k=60.0, top_k=10)
+    assert len(hits) == 2
+    assert hits[0].evidence_id == higher
+    assert hits[0].dense_rank == 3
+    assert hits[0].bm25_rank == 1
+    assert hits[1].evidence_id == lower
+    assert hits[1].dense_rank == 1
+    assert hits[1].dense_score == 0.5
+
+    tied_dense = [_evidence_hit(UUID(int=1), "dense", 0.1), _evidence_hit(UUID(int=2), "dense", 0.1)]
+    tied_bm25 = [_evidence_hit(UUID(int=2), "bm25", 0.1), _evidence_hit(UUID(int=1), "bm25", 0.1)]
+    tied_hits = fuse_rrf(tied_dense, tied_bm25, rrf_k=60.0, top_k=10)
+    assert [hit.evidence_id for hit in tied_hits] == [UUID(int=1), UUID(int=2)]
+
+
+@pytest.mark.parametrize(
+    ("dense", "bm25"),
+    [
+        ([], [_evidence_hit(UUID(int=1), "bm25", 1.0)]),
+        ([_evidence_hit(UUID(int=1), "dense", 0.5)], []),
+        ([], []),
+    ],
+)
+def test_rrf_empty_channel_cases(dense: list[EvidenceHit], bm25: list[EvidenceHit]) -> None:
+    hits = fuse_rrf(dense, bm25, rrf_k=60.0, top_k=10)
+    assert len(hits) == (1 if dense or bm25 else 0)
+
+
+def test_rrf_candidate_limit_and_final_top_k() -> None:
+    ids = [UUID(int=index) for index in range(1, 7)]
+    dense = [_evidence_hit(evidence_id, "dense", 1.0 - index / 10) for index, evidence_id in enumerate(ids)]
+    bm25 = [_evidence_hit(evidence_id, "bm25", 1.0) for evidence_id in reversed(ids)]
+    hits = fuse_rrf(dense, bm25, rrf_k=60.0, candidate_count=4, top_k=3)
+    assert len(hits) == 3
+    assert all(hit.dense_rank is not None or hit.bm25_rank is not None for hit in hits)
+
+
+def test_hybrid_channel_failures_are_strict_or_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+    import atlas_rag.retrieval.hybrid as hybrid_module
+
+    evidence_id = UUID(int=42)
+    dense = [_evidence_hit(evidence_id, "dense", 0.8)]
+
+    monkeypatch.setattr(hybrid_module, "search_dense", lambda *args, **kwargs: dense)
+
+    def fail_bm25(*args, **kwargs):
+        raise RuntimeError("bm25 unavailable")
+
+    monkeypatch.setattr(hybrid_module, "search_bm25", fail_bm25)
+    with pytest.raises(HybridRetrievalError, match="bm25"):
+        search_hybrid(None, UUID(int=1), "query")
+
+    partial = search_hybrid(
+        None,
+        UUID(int=1),
+        "query",
+        allow_partial=True,
+    )
+    assert not partial.complete
+    assert len(partial.hits) == 1
+    assert partial.failures[0].channel == "bm25"
+
+
+def test_hybrid_dense_channel_failure_is_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+    import atlas_rag.retrieval.hybrid as hybrid_module
+
+    def fail_dense(*args, **kwargs):
+        raise RuntimeError("dense unavailable")
+
+    monkeypatch.setattr(hybrid_module, "search_dense", fail_dense)
+    monkeypatch.setattr(
+        hybrid_module,
+        "search_bm25",
+        lambda *args, **kwargs: [_evidence_hit(UUID(int=43), "bm25", 2.0)],
+    )
+    partial = search_hybrid(
+        None,
+        UUID(int=1),
+        "query",
+        allow_partial=True,
+    )
+    assert not partial.complete
+    assert len(partial.hits) == 1
+    assert partial.failures[0].channel == "dense"
+
+
+def test_workspace_id_is_required_and_cross_workspace_fusion_is_rejected() -> None:
+    evidence_id = UUID(int=1)
+    with pytest.raises(TypeError):
+        EvidenceHit(
+            evidence_id=evidence_id,
+            score=1.0,
+            channel="dense",
+            source_id=UUID(int=2),
+            document_id=None,
+            content="missing workspace",
+            provenance={"kind": "pdf", "page": 1},
+        )
+
+    dense = [_evidence_hit(evidence_id, "dense", 0.9, workspace_id=UUID(int=10))]
+    bm25 = [_evidence_hit(evidence_id, "bm25", 2.0, workspace_id=UUID(int=11))]
+    with pytest.raises(ValueError, match="same workspace"):
+        fuse_rrf(dense, bm25)
+
+
+def test_hybrid_preserves_filters_and_provenance(monkeypatch: pytest.MonkeyPatch) -> None:
+    import atlas_rag.retrieval.hybrid as hybrid_module
+
+    workspace_id = UUID(int=100)
+    source_id = UUID(int=101)
+    document_id = UUID(int=102)
+    evidence_id = UUID(int=103)
+    provenance = {"kind": "pdf", "page": 7}
+    seen: dict[str, dict] = {}
+
+    def dense(*args, **kwargs):
+        seen["dense"] = kwargs
+        return [
+            EvidenceHit(
+                evidence_id=evidence_id,
+                workspace_id=workspace_id,
+                score=0.75,
+                channel="dense",
+                source_id=source_id,
+                document_id=document_id,
+                content="filtered evidence",
+                provenance=provenance,
+            )
+        ]
+
+    def bm25(*args, **kwargs):
+        seen["bm25"] = kwargs
+        return []
+
+    monkeypatch.setattr(hybrid_module, "search_dense", dense)
+    monkeypatch.setattr(hybrid_module, "search_bm25", bm25)
+    result = search_hybrid(
+        None,
+        workspace_id,
+        "filtered",
+        top_k=3,
+        candidate_count=12,
+        source_id=source_id,
+        document_id=document_id,
+    )
+    assert result.complete
+    assert result.hits[0].source_id == source_id
+    assert result.hits[0].document_id == document_id
+    assert result.hits[0].provenance == provenance
+    assert seen["dense"]["top_k"] == 12
+    assert seen["dense"]["source_id"] == source_id
+    assert seen["dense"]["document_id"] == document_id
+    assert seen["bm25"]["top_k"] == 12
+    assert seen["bm25"]["source_id"] == source_id
+    assert seen["bm25"]["document_id"] == document_id
+
+
+def test_hybrid_both_channels_empty_or_failed_is_observable(monkeypatch: pytest.MonkeyPatch) -> None:
+    import atlas_rag.retrieval.hybrid as hybrid_module
+
+    monkeypatch.setattr(hybrid_module, "search_dense", lambda *args, **kwargs: [])
+    monkeypatch.setattr(hybrid_module, "search_bm25", lambda *args, **kwargs: [])
+    result = search_hybrid(None, UUID(int=1), "query")
+    assert result.complete
+    assert result.hits == ()
+
+    monkeypatch.setattr(hybrid_module, "search_dense", lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("down")))
+    monkeypatch.setattr(hybrid_module, "search_bm25", lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("down")))
+    partial = search_hybrid(None, UUID(int=1), "query", allow_partial=True)
+    assert not partial.complete
+    assert partial.hits == ()
+    assert {failure.channel for failure in partial.failures} == {"dense", "bm25"}
+
+
+def test_hybrid_pgvector_and_bm25_integration(
+    database_engine: Engine,
+    retrieval_workspace: tuple[UUID, UUID],
+    cpu_e5_engine: LocalEmbeddingEngine,
+) -> None:
+    workspace_id, source_id = retrieval_workspace
+    target_text = "The apple return policy allows returns within fourteen days."
+    distractor_text = "Warehouse inventory for tangerine products."
+    with Session(database_engine, expire_on_commit=False) as session:
+        evidence = _add_evidence(session, workspace_id, source_id, [target_text, distractor_text])
+        target, distractor = evidence
+        embedded = embed_missing_evidence(
+            session,
+            engine=cpu_e5_engine,
+            batch_size=2,
+            evidence_ids=[target.id, distractor.id],
+        )
+        assert embedded.processed == 2
+    with Session(database_engine) as session:
+        built = build_bm25_index(session, workspace_id)
+        assert built.document_count == 2
+
+    with Session(database_engine) as session:
+        result = search_hybrid(
+            session,
+            workspace_id,
+            "apple return policy",
+            top_k=5,
+            candidate_count=10,
+            rrf_k=60.0,
+            engine=cpu_e5_engine,
+        )
+        assert result.complete
+        assert result.failures == ()
+        assert result.hits
+        target_hits = [hit for hit in result.hits if hit.evidence_id == target.id]
+        assert len(target_hits) == 1
+        target_hit = target_hits[0]
+        assert target_hit.channels
+        assert target_hit.source_id == source_id
+        assert target_hit.workspace_id == workspace_id
+        assert target_hit.document_id is None
+        assert target_hit.provenance["page"] == 1
+        assert target_hit.dense_rank is not None
+        assert target_hit.bm25_rank is not None
+
+        filtered = search_hybrid(
+            session,
+            workspace_id,
+            "apple return",
+            top_k=1,
+            candidate_count=10,
+            source_id=source_id,
+            document_id=target.document_id,
+            engine=cpu_e5_engine,
+        )
+        assert filtered.complete

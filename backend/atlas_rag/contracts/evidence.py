@@ -61,6 +61,7 @@ class SQLProvenance(BaseModel):
 
     kind: Literal["sql"]
     source_id: UUID
+    source_database: Literal["atlas_ecommerce_source"]
     schema_name: str = Field(alias="schema", min_length=1)
     table: str = Field(min_length=1)
     query_run_id: UUID
@@ -78,6 +79,7 @@ class EvidenceChunk(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     evidence_id: UUID
+    workspace_id: UUID
     stable_key: str = Field(min_length=1, max_length=512)
     source_id: UUID
     document_id: UUID | None

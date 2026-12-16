@@ -449,6 +449,7 @@ def search_bm25(
     return [
         EvidenceHit(
             evidence_id=evidence_id,
+            workspace_id=evidence_by_id[evidence_id].workspace_id,
             score=score,
             channel="bm25",
             source_id=evidence_by_id[evidence_id].source_id,

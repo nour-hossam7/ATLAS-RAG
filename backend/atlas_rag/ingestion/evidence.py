@@ -4,13 +4,22 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any, Iterable
+from decimal import Decimal
+from datetime import date, datetime
 from uuid import UUID, uuid5
+from typing import Any, Iterable
+from atlas_rag.sql_gateway.allowlist import PRIMARY_KEYS
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from atlas_rag.contracts.evidence import EvidenceChunk, ExcelCellSpan, ExcelProvenance, PDFProvenance
+from atlas_rag.contracts.evidence import (
+    EvidenceChunk,
+    ExcelCellSpan,
+    ExcelProvenance,
+    PDFProvenance,
+    SQLProvenance,
+)
 from atlas_rag.core.config import get_settings
 from atlas_rag.db.models import EvidenceItem
 from atlas_rag.normalization.chunking import (
@@ -28,6 +37,7 @@ def _sha256(text: str) -> str:
 
 def _contract(
     *,
+    workspace_id: UUID,
     source_id: UUID,
     document_id: UUID,
     kind: str,
@@ -55,6 +65,7 @@ def _contract(
     evidence_id = uuid5(EVIDENCE_NAMESPACE, identity)
     return EvidenceChunk(
         evidence_id=evidence_id,
+        workspace_id=workspace_id,
         stable_key=str(evidence_id),
         source_id=source_id,
         document_id=document_id,
@@ -72,6 +83,7 @@ def _contract(
 
 def pdf_evidence_chunks(
     *,
+    workspace_id: UUID,
     source_id: UUID,
     document_id: UUID,
     parsed_metadata: dict[str, Any],
@@ -100,6 +112,7 @@ def pdf_evidence_chunks(
             )
             result.append(
                 _contract(
+                    workspace_id=workspace_id,
                     source_id=source_id,
                     document_id=document_id,
                     kind="pdf_chunk",
@@ -197,6 +210,7 @@ def _row_pieces(
 
 def excel_evidence_chunks(
     *,
+    workspace_id: UUID,
     source_id: UUID,
     document_id: UUID,
     filename: str,
@@ -280,6 +294,7 @@ def excel_evidence_chunks(
                     original_cells.append(cell_data)
                 result.append(
                     _contract(
+                        workspace_id=workspace_id,
                         source_id=source_id,
                         document_id=document_id,
                         kind="excel_row",
@@ -299,11 +314,108 @@ def excel_evidence_chunks(
     return tuple(result)
 
 
+def _canonical_value(value: Any) -> Any:
+    if isinstance(value, Decimal):
+        return format(value, "f")
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, bytes):
+        return value.hex()
+    if isinstance(value, dict):
+        return {str(key): _canonical_value(item) for key, item in sorted(value.items(), key=lambda pair: str(pair[0]))}
+    if isinstance(value, (list, tuple)):
+        return [_canonical_value(item) for item in value]
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return str(value)
+
+
+def sql_evidence_chunks(
+    *,
+    workspace_id: UUID,
+    source_id: UUID,
+    query_run_id: UUID,
+    table: str,
+    rows: Iterable[dict[str, Any]],
+    source_database: str = "atlas_ecommerce_source",
+) -> tuple[EvidenceChunk, ...]:
+    """Convert validated SQL rows into canonical structured evidence, never document chunks."""
+    if table not in PRIMARY_KEYS:
+        raise ValueError("SQL evidence table is not allowlisted.")
+    if source_database != "atlas_ecommerce_source":
+        raise ValueError("SQL evidence source database is not allowed.")
+
+    chunks: list[EvidenceChunk] = []
+    for row in rows:
+        canonical_row = {
+            str(key): _canonical_value(value)
+            for key, value in sorted(row.items(), key=lambda pair: str(pair[0]))
+        }
+        original = json.dumps(canonical_row, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        pk_columns = PRIMARY_KEYS[table]
+        if all(column in canonical_row for column in pk_columns):
+            stable_record_key = "|".join(f"{column}={canonical_row[column]}" for column in pk_columns)
+            stable_kind = "primary_key"
+        else:
+            stable_record_key = _sha256(original)
+            stable_kind = "content_sha256"
+
+        provenance = SQLProvenance(
+            kind="sql",
+            source_id=source_id,
+            source_database="atlas_ecommerce_source",
+            schema="ecommerce",
+            table=table,
+            query_run_id=query_run_id,
+            stable_record_key=stable_record_key,
+        )
+        identity = json.dumps(
+            {
+                "source_id": str(source_id),
+                "document_id": None,
+                "kind": "sql_record",
+                "schema": "ecommerce",
+                "table": table,
+                "stable_record_key": stable_record_key,
+                "stable_record_kind": stable_kind,
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        evidence_id = uuid5(EVIDENCE_NAMESPACE, identity)
+        chunks.append(
+            EvidenceChunk(
+                evidence_id=evidence_id,
+                workspace_id=workspace_id,
+                stable_key=str(evidence_id),
+                source_id=source_id,
+                document_id=None,
+                kind="sql_record",
+                content_type="structured_record",
+                original_content=original,
+                normalized_content=original,
+                content_hash=_sha256(original),
+                language="undetermined",
+                chunk_index=len(chunks),
+                provenance=provenance,
+                metadata={
+                    "source_database": "atlas_ecommerce_source",
+                    "stable_record_kind": stable_kind,
+                    "columns": tuple(sorted(canonical_row)),
+                },
+            )
+        )
+    return tuple(chunks)
+
+
 def persist_evidence(session: Session, workspace_id: UUID, chunks: Iterable[EvidenceChunk]) -> int:
     """Insert missing deterministic evidence rows inside the caller's transaction."""
     chunks = tuple(chunks)
     if not chunks:
         return 0
+    if any(chunk.workspace_id != workspace_id for chunk in chunks):
+        raise ValueError("Evidence workspace_id must match the persistence workspace.")
     stable_keys = [chunk.stable_key for chunk in chunks]
     existing = set(
         session.scalars(

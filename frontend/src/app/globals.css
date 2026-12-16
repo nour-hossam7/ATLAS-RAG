@@ -92,3 +92,112 @@ html[dir="rtl"] .welcome-kicker { flex-direction: row-reverse; }
   .topbar-meta { gap: 10px; }
   .card-index { display: none; }
 }
+
+.ask-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 28px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 56px 28px 32px;
+}
+.ask-column { min-width: 0; }
+.ask-column h1 { margin-top: 18px; }
+.ask-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 28px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 16px 36px rgb(31 51 45 / 5%);
+}
+.ask-form label { color: #64736e; font-size: 11px; font-weight: 700; }
+.ask-form textarea {
+  min-height: 112px;
+  resize: vertical;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.55;
+}
+.ask-form button {
+  justify-self: end;
+  min-width: 132px;
+  min-height: 42px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: white;
+  cursor: pointer;
+  font-weight: 700;
+}
+.ask-form button:disabled { cursor: wait; opacity: .65; }
+.answer-card,
+.evidence-detail,
+.execution-card,
+.evidence-list {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.answer-card { margin-top: 20px; padding: 22px; }
+.answer-heading { display: flex; justify-content: space-between; align-items: center; }
+.answer-status { border-radius: 999px; padding: 5px 9px; font-size: 9px; text-transform: uppercase; letter-spacing: .12em; }
+.answer-status-supported { background: #dff0e8; color: #356d60; }
+.answer-status-insufficient { background: #eee9db; color: #806f47; }
+.answer-status-conflicting { background: #eedede; color: #865454; }
+.trace-label { color: #94a098; font-family: var(--font-mono); font-size: 9px; }
+.answer-card p { line-height: 1.75; }
+.citations { display: flex; flex-wrap: wrap; gap: 8px; }
+.citations button { border: 1px solid #dbe5df; border-radius: 999px; background: #edf4f1; color: #456e65; cursor: pointer; font-size: 11px; }
+.evidence-detail { margin-top: 12px; padding: 18px; }
+.evidence-heading { display: flex; justify-content: space-between; }
+.evidence-heading button { border: 0; background: transparent; color: #6f817b; cursor: pointer; }
+.evidence-detail dl { display: grid; gap: 8px; }
+.evidence-detail dl div { display: grid; grid-template-columns: 100px minmax(0, 1fr); }
+.evidence-detail dt { color: #84918c; }
+.evidence-detail dd { margin: 0; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 10px; }
+.execution-column { display: grid; align-content: start; gap: 14px; }
+.execution-card, .evidence-list { padding: 16px; }
+.execution-title { margin-bottom: 12px; font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.operation-row { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid #edf0ea; font-size: 11px; }
+.operation-row strong { color: #55756c; }
+.operation-failed strong { color: #9a5959; }
+.empty-copy { color: #89938e; font-size: 11px; line-height: 1.6; }
+.event-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; }
+.event-list span { border-radius: 999px; background: #edf1ec; padding: 5px 7px; color: #718079; font-size: 8px; }
+.evidence-list button {
+  display: grid;
+  width: 100%;
+  gap: 5px;
+  margin-bottom: 8px;
+  padding: 10px;
+  border: 1px solid #e5e8e1;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--foreground);
+  text-align: start;
+  cursor: pointer;
+}
+.evidence-list button span { color: #729087; font-size: 8px; text-transform: uppercase; }
+.evidence-list button strong { font-size: 11px; line-height: 1.5; }
+.error-panel { margin-top: 14px; border: 1px solid #ead0ca; border-radius: 8px; background: #f9ece8; padding: 12px; color: #8a5550; font-size: 12px; }
+.locale-toggle { cursor: pointer; background: rgb(251 250 247 / 72%); }
+
+[dir="rtl"] .ask-layout { direction: rtl; }
+[dir="rtl"] .evidence-list button { text-align: right; }
+
+@media (max-width: 980px) {
+  .ask-layout { grid-template-columns: 1fr; }
+  .execution-column { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 760px) {
+  .ask-layout { padding: 36px 18px 24px; }
+  .execution-column { grid-template-columns: 1fr; }
+  .ask-form button { width: 100%; justify-self: stretch; }
+}

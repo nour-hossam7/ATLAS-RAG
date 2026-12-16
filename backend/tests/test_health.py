@@ -1,5 +1,4 @@
 import asyncio
-
 import httpx
 import pytest
 
@@ -26,5 +25,10 @@ def test_settings_load_prefixed_environment_variables(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("ATLAS_ENVIRONMENT", "test")
+    monkeypatch.setenv("ATLAS_OLLAMA_MODEL", "qwen3:4b")
+    monkeypatch.setenv("ATLAS_OLLAMA_NUM_CTX", "1024")
 
-    assert Settings().environment == "test"
+    settings = Settings()
+    assert settings.environment == "test"
+    assert settings.ollama_model == "qwen3:4b"
+    assert settings.ollama_num_ctx == 1024

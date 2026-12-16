@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import hashlib
-from uuid import uuid4
+import json
+from uuid import UUID, uuid4, uuid5
 
 import pytest
 from pydantic import ValidationError
@@ -54,7 +55,7 @@ def test_pdf_evidence_preserves_original_normalized_text_and_page_provenance() -
         "extraction_status": "completed",
         "pages": [{"page_number": 2, "language": "mixed", "text_sha256": checksum, "text": original}],
     }
-    chunks = pdf_evidence_chunks(source_id=source_id, document_id=document_id, parsed_metadata=metadata)
+    chunks = pdf_evidence_chunks(workspace_id=uuid4(), source_id=source_id, document_id=document_id, parsed_metadata=metadata)
 
     assert len(chunks) == 1
     chunk = chunks[0]
@@ -82,7 +83,7 @@ def test_actual_arabic_policy_pdf_evidence_keeps_fourteen_day_fact() -> None:
             "text": page.text,
         } for page in parsed.pages],
     }
-    chunks = pdf_evidence_chunks(source_id=uuid4(), document_id=uuid4(), parsed_metadata=metadata)
+    chunks = pdf_evidence_chunks(workspace_id=uuid4(), source_id=uuid4(), document_id=uuid4(), parsed_metadata=metadata)
 
     fact_chunks = [chunk for chunk in chunks if "\u0661\u0664" in chunk.original_content]
     assert fact_chunks
@@ -94,6 +95,7 @@ def test_repeated_pdf_overlap_chunks_are_deduplicated_without_empty_evidence() -
     source_id, document_id = uuid4(), uuid4()
     text = "Repeated fact with exact wording. " * 30
     chunks = pdf_evidence_chunks(
+        workspace_id=uuid4(),
         source_id=source_id,
         document_id=document_id,
         parsed_metadata={
@@ -113,12 +115,42 @@ def test_repeated_pdf_overlap_chunks_are_deduplicated_without_empty_evidence() -
     assert len({chunk.normalized_content for chunk in chunks}) == len(chunks)
 
 
+def test_workspace_does_not_participate_in_evidence_uuid_identity() -> None:
+    source_id, document_id = uuid4(), uuid4()
+    workspace_a, workspace_b = uuid4(), uuid4()
+    original = "Page one content."
+    metadata = {
+        "extraction_status": "completed",
+        "pages": [{
+            "page_number": 1,
+            "language": "en",
+            "text_sha256": hashlib.sha256(original.encode()).hexdigest(),
+            "text": original,
+        }],
+    }
+    chunk_a = pdf_evidence_chunks(
+        workspace_id=workspace_a,
+        source_id=source_id,
+        document_id=document_id,
+        parsed_metadata=metadata,
+    )[0]
+    chunk_b = pdf_evidence_chunks(
+        workspace_id=workspace_b,
+        source_id=source_id,
+        document_id=document_id,
+        parsed_metadata=metadata,
+    )[0]
+    assert chunk_a.evidence_id == chunk_b.evidence_id
+
+
 def test_evidence_ids_are_stable_for_identical_inputs_and_change_with_content_or_provenance() -> None:
     source_id, document_id = uuid4(), uuid4()
+    workspace_id = uuid4()
     original = "Page one content."
 
     def build(text: str, page: int):
         return pdf_evidence_chunks(
+            workspace_id=workspace_id,
             source_id=source_id,
             document_id=document_id,
             parsed_metadata={
@@ -141,6 +173,7 @@ def test_evidence_ids_are_stable_for_identical_inputs_and_change_with_content_or
 
 def test_evidence_identity_does_not_depend_on_other_chunks_ranks() -> None:
     source_id, document_id = uuid4(), uuid4()
+    workspace_id = uuid4()
     stable_page = "Second page remains the same."
 
     def second_page_id(first_page: str):
@@ -155,6 +188,7 @@ def test_evidence_identity_does_not_depend_on_other_chunks_ranks() -> None:
         return next(
             chunk.evidence_id
             for chunk in pdf_evidence_chunks(
+                workspace_id=workspace_id,
                 source_id=source_id,
                 document_id=document_id,
                 parsed_metadata={"extraction_status": "completed", "pages": pages},
@@ -173,6 +207,7 @@ def test_synthetic_excel_evidence_keeps_headers_typed_cells_and_exact_locations(
     workbook_path = Path(__file__).resolve().parents[2] / "data/synthetic/v1.0.0/ecommerce_operations.xlsx"
     parsed = parse_excel(workbook_path.read_bytes())
     evidence = excel_evidence_chunks(
+        workspace_id=uuid4(),
         source_id=uuid4(),
         document_id=uuid4(),
         filename=workbook_path.name,
@@ -219,6 +254,7 @@ def test_oversized_excel_cell_splits_without_losing_header_or_cell_provenance() 
         }],
     }
     chunks = excel_evidence_chunks(
+        workspace_id=uuid4(),
         source_id=source_id,
         document_id=document_id,
         filename="notes.xlsx",
@@ -241,6 +277,7 @@ def test_evidence_contract_rejects_invalid_content_hash() -> None:
     with pytest.raises(ValidationError):
         EvidenceChunk(
             evidence_id=uuid4(),
+                workspace_id=uuid4(),
             stable_key="bad",
             source_id=uuid4(),
             document_id=uuid4(),
@@ -262,6 +299,30 @@ def test_evidence_contract_rejects_invalid_content_hash() -> None:
         )
 
 
+def test_evidence_contract_rejects_missing_workspace_id() -> None:
+    with pytest.raises(ValidationError):
+        EvidenceChunk(
+            evidence_id=uuid4(),
+            stable_key="missing-workspace",
+            source_id=uuid4(),
+            document_id=uuid4(),
+            kind="pdf_chunk",
+            content_type="text",
+            original_content="original",
+            normalized_content="normalized",
+            content_hash=hashlib.sha256(b"normalized").hexdigest(),
+            language="en",
+            chunk_index=0,
+            provenance={
+                "kind": "pdf",
+                "page": 1,
+                "page_text_sha256": "0" * 64,
+                "start_char": 0,
+                "end_char": 8,
+            },
+        )
+
+
 def test_chunk_settings_are_configurable_and_reject_invalid_overlap() -> None:
     configured = Settings(chunk_size_chars=640, chunk_overlap_chars=80)
     assert configured.chunk_size_chars == 640
@@ -270,10 +331,23 @@ def test_chunk_settings_are_configurable_and_reject_invalid_overlap() -> None:
         Settings(chunk_size_chars=120, chunk_overlap_chars=120)
 
 
+def test_sql_provenance_requires_trusted_source_database() -> None:
+    with pytest.raises(ValidationError):
+        SQLProvenance(
+            kind="sql",
+            source_id=uuid4(),
+            schema="ecommerce",
+            table="suppliers",
+            query_run_id=uuid4(),
+            stable_record_key="SUP-0001",
+        )
+
+
 def test_evidence_contract_can_represent_sql_record_provenance() -> None:
     source_id = uuid4()
     record = EvidenceChunk(
         evidence_id=uuid4(),
+        workspace_id=uuid4(),
         stable_key="sql-record-key",
         source_id=source_id,
         document_id=None,
@@ -287,6 +361,7 @@ def test_evidence_contract_can_represent_sql_record_provenance() -> None:
         provenance=SQLProvenance(
             kind="sql",
             source_id=source_id,
+            source_database="atlas_ecommerce_source",
             schema="public",
             table="orders",
             query_run_id=uuid4(),
@@ -295,3 +370,34 @@ def test_evidence_contract_can_represent_sql_record_provenance() -> None:
     )
     assert record.kind == "sql_record"
     assert record.provenance.kind == "sql"
+
+
+def test_evidence_serialization_preserves_workspace_id() -> None:
+    workspace_id = uuid4()
+    source_id = uuid4()
+    record = EvidenceChunk(
+        evidence_id=uuid4(),
+        workspace_id=workspace_id,
+        stable_key="serialized-record",
+        source_id=source_id,
+        document_id=None,
+        kind="sql_record",
+        content_type="structured_record",
+        original_content='{"order_id":"ORD-1"}',
+        normalized_content="order_id: ORD-1",
+        content_hash=hashlib.sha256(b"order_id: ORD-1").hexdigest(),
+        language="en",
+        chunk_index=0,
+        provenance={
+            "kind": "sql",
+            "source_id": str(source_id),
+            "source_database": "atlas_ecommerce_source",
+            "schema": "ecommerce",
+            "table": "orders",
+            "query_run_id": uuid4(),
+            "stable_record_key": "ORD-1",
+        },
+    )
+    payload = record.model_dump(mode="json")
+    restored = EvidenceChunk.model_validate(payload)
+    assert restored.workspace_id == workspace_id
