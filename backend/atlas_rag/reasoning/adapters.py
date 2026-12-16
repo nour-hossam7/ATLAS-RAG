@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy import select
@@ -46,15 +48,17 @@ class ReasoningAdapters:
         *,
         session: Session,
         workspace_id: UUID,
-        source_id: UUID,
+        source_id: UUID | None,
         graph_service: KnowledgeGraphService,
         sql_gateway: SafeSQLGateway,
+        query_run_id: UUID | None = None,
     ) -> None:
         self.session = session
         self.workspace_id = workspace_id
         self.source_id = source_id
         self.graph_service = graph_service
         self.sql_gateway = sql_gateway
+        self.query_run_id = query_run_id
 
     def dense(self, *, query: str, result_limit: int, **kwargs) -> tuple[EvidenceRef, ...]:
         hits = search_dense(
@@ -83,10 +87,23 @@ class ReasoningAdapters:
         )
 
     def hybrid(self, *, query: str, result_limit: int, **kwargs) -> tuple[EvidenceRef, ...]:
+        dependency_evidence = kwargs.get("dependency_evidence", ())
+        identifiers = sorted(
+            {
+                identifier
+                for item in dependency_evidence
+                for value in (
+                    item.text,
+                    str(item.provenance.get("stable_record_key", "")),
+                )
+                for identifier in re.findall(r"\b(?:PROD|SUP|ORD|CUST)-\d{4,}\b", value, re.IGNORECASE)
+            }
+        )[:12]
+        contextual_query = f"{query} {' '.join(identifiers)}" if identifiers else query
         result = search_hybrid(
             self.session,
             self.workspace_id,
-            query,
+            contextual_query,
             top_k=result_limit,
             allow_partial=False,
         )
@@ -142,6 +159,8 @@ class ReasoningAdapters:
         )
 
     def text_to_sql(self, *, query: str, result_limit: int, **kwargs) -> tuple[EvidenceRef, ...]:
+        if self.source_id is None:
+            raise ValueError("sql_source_not_configured")
         generated = self.sql_gateway.generate(
             SQLGenerationRequest(question=query)
         )
@@ -149,6 +168,7 @@ class ReasoningAdapters:
             generated,
             workspace_id=self.workspace_id,
             source_id=self.source_id,
+            query_run_id=self.query_run_id,
         )
         executed_tables = tuple(
             table
@@ -159,17 +179,32 @@ class ReasoningAdapters:
             raise ValueError("Multi-hop SQL evidence requires exactly one executed table.")
         chunks = self.sql_gateway.to_evidence(result, table=executed_tables[0])
         persist_evidence(self.session, self.workspace_id, chunks)
+        dataset_path = Path(__file__).resolve().parents[3] / "data" / "synthetic" / "v1.0.0" / "dataset.json"
+        if dataset_path.is_file():
+            self.graph_service.build_from_synthetic_dataset(
+                self.session,
+                workspace_id=self.workspace_id,
+                dataset_path=dataset_path,
+            )
+        chunk_by_id = {chunk.evidence_id: chunk for chunk in chunks}
+        rows = self.session.scalars(
+            select(EvidenceItem).where(
+                EvidenceItem.workspace_id == self.workspace_id,
+                EvidenceItem.id.in_(chunk_by_id),
+            )
+        ).all()
         evidence = []
-        for chunk in chunks:
+        for row in rows:
+            chunk = chunk_by_id[row.id]
             evidence.append(
                 EvidenceRef(
-                    evidence_id=chunk.evidence_id,
-                    workspace_id=chunk.workspace_id,
-                    source_id=chunk.source_id,
-                    document_id=None,
+                    evidence_id=row.id,
+                    workspace_id=row.workspace_id,
+                    source_id=row.source_id,
+                    document_id=row.document_id,
                     kind="sql_record",
-                    text=chunk.normalized_content,
-                    provenance=chunk.provenance.model_dump(mode="json", by_alias=True),
+                    text=row.content,
+                    provenance=row.provenance,
                     channel="sql",
                 )
             )

@@ -136,9 +136,9 @@ class ExecutionPlan(BaseModel):
         for step in self.steps:
             if any(dependency not in known for dependency in step.dependencies):
                 raise ValueError("step dependencies must reference known steps")
-            if step.operation in {"text_to_sql", "dense_retrieval", "bm25_retrieval", "knowledge_graph"}:
+            if step.operation in {"text_to_sql", "dense_retrieval", "bm25_retrieval"}:
                 if step.hop_depth != 1:
-                    raise ValueError("non-multi-hop operations must use hop_depth 1")
+                    raise ValueError("non-graph operations must use hop_depth 1")
             if step.operation == "multi_hop" and step.hop_depth < 2:
                 raise ValueError("multi_hop operations require depth of at least 2")
 
@@ -152,7 +152,7 @@ class ExecutionPlan(BaseModel):
             "semantic_retrieval": {"dense_retrieval", "hybrid_retrieval"},
             "exact_keyword": {"bm25_retrieval", "hybrid_retrieval"},
             "hybrid_retrieval": {"hybrid_retrieval"},
-            "relationship_multi_hop": {"knowledge_graph", "multi_hop"},
+            "relationship_multi_hop": {"knowledge_graph", "multi_hop", "hybrid_retrieval"},
             "structured_analytical": {"text_to_sql"},
             "clarification": set(),
             "unsupported": set(),

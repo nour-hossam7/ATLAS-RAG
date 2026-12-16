@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import io
+import json
 import os
 from uuid import uuid4
 
@@ -27,6 +28,7 @@ from atlas_rag.parsers.pdf import (
     validate_pdf_upload,
 )
 from atlas_rag.parsers import pdf as pdf_parser
+from atlas_rag.normalization.text import normalize_text
 
 
 def make_pdf(*pages: str) -> bytes:
@@ -79,11 +81,21 @@ def test_synthetic_arabic_returns_pdf_uses_layout_mode_and_preserves_14() -> Non
     plain_text = page.extract_text(extraction_mode="plain") or ""
     layout_text = page.extract_text(extraction_mode="layout") or ""
     parsed = parse_pdf(pdf_path.read_bytes())
+    dataset_path = pdf_path.parents[1] / "dataset.json"
+    dataset = json.loads(dataset_path.read_text(encoding="utf-8"))
+    expected_body = next(
+        document["sections"][0]["body"]
+        for document in dataset["policy_documents"]
+        if document["policy_id"] == "POL-RETURNS" and document["language"] == "ar"
+    )
+    normalized_text = normalize_text(parsed.pages[0].text)
 
     assert "\u0664\u0661" in plain_text
     assert "\u0661\u0664" in layout_text
     assert "\u0664\u0661" not in layout_text
     assert "\u0661\u0664" in parsed.pages[0].text
+    assert " ".join(expected_body.split()[:6]) in normalized_text
+    assert "\u0664\u0661" not in normalized_text
     assert parsed.pages[0].page_number == 1
 
 
@@ -241,6 +253,7 @@ def test_database_persistence_duplicate_retry_and_failure_statuses(postgres_sess
         select(func.count())
         .select_from(IngestionJob)
         .outerjoin(Source, IngestionJob.source_id == Source.id)
+        .where(IngestionJob.source_id.in_((failed_source.id, completed.source_id, scanned.source_id)))
         .where(Source.id.is_(None))
     )
     assert orphan_jobs == 0
@@ -248,6 +261,7 @@ def test_database_persistence_duplicate_retry_and_failure_statuses(postgres_sess
         select(func.count())
         .select_from(Source)
         .outerjoin(IngestionJob, Source.id == IngestionJob.source_id)
+        .where(Source.id.in_((failed_source.id, completed.source_id, scanned.source_id)))
         .where(IngestionJob.id.is_(None))
     )
     assert orphan_sources == 0

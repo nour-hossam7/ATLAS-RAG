@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -10,6 +11,8 @@ from atlas_rag.core.config import Settings
 from atlas_rag.planning.contracts import ExecutionPlan, PlanStep
 from atlas_rag.reasoning.contracts import EvidenceRef
 from atlas_rag.reasoning.executor import MultiHopExecutor, MultiHopError
+from atlas_rag.reasoning import adapters as adapters_module
+from atlas_rag.reasoning.adapters import ReasoningAdapters
 
 
 def evidence(workspace_id, evidence_id, text="Evidence"):
@@ -61,6 +64,7 @@ def test_simple_and_dependent_steps_execute_in_dependency_order() -> None:
         ),
     )
     calls: list[str] = []
+    dependency_ids: list[object] = []
 
     def graph(**kwargs):
         calls.append("step1")
@@ -68,6 +72,7 @@ def test_simple_and_dependent_steps_execute_in_dependency_order() -> None:
 
     def hybrid(**kwargs):
         calls.append("step2")
+        dependency_ids.extend(item.evidence_id for item in kwargs.get("dependency_evidence", ()))
         return (evidence(workspace_id, second_id, "Hybrid evidence"),)
 
     executor = MultiHopExecutor(
@@ -78,6 +83,7 @@ def test_simple_and_dependent_steps_execute_in_dependency_order() -> None:
     assert calls == ["step1", "step2"]
     assert result.status == "completed"
     assert len(result.evidence) == 2
+    assert dependency_ids == [first_id]
 
 
 def test_partial_failure_is_explicit_and_cross_workspace_evidence_is_dropped() -> None:
@@ -132,3 +138,35 @@ def test_step_limit_and_dependency_cycle_are_rejected() -> None:
     )
     with pytest.raises(MultiHopError, match="step limit"):
         executor.execute(workspace_id, plan)
+
+
+def test_hybrid_adapter_carries_bounded_identifiers_from_dependency_evidence(monkeypatch) -> None:
+    workspace_id = uuid4()
+    dependency = evidence(
+        workspace_id,
+        uuid4(),
+        '{"product_id":"PROD-0008","supplier_id":"SUP-0001"}',
+    )
+    captured = {}
+
+    def fake_search(session, workspace_id_arg, query, *, top_k, allow_partial):
+        captured.update(query=query, top_k=top_k, allow_partial=allow_partial)
+        return SimpleNamespace(hits=())
+
+    monkeypatch.setattr(adapters_module, "search_hybrid", fake_search)
+    adapter = ReasoningAdapters(
+        session=None,
+        workspace_id=workspace_id,
+        source_id=None,
+        graph_service=None,
+        sql_gateway=None,
+    )
+
+    assert adapter.hybrid(
+        query="return window policy",
+        result_limit=5,
+        dependency_evidence=(dependency,),
+    ) == ()
+    assert "PROD-0008" in captured["query"]
+    assert "SUP-0001" in captured["query"]
+    assert captured["allow_partial"] is False

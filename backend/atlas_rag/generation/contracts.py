@@ -22,3 +22,14 @@ class GroundedAnswer(BaseModel):
     answer: str = Field(min_length=1, max_length=10000)
     citations: tuple[Citation, ...] = Field(default_factory=tuple)
     language: Literal["ar", "en"] = "en"
+
+
+class ArabicGroundedAnswer(GroundedAnswer):
+    """Arabic response schema requiring Arabic-script answer text."""
+
+    answer: str = Field(
+        min_length=1,
+        max_length=10000,
+        pattern=r".*[\u0621-\u064a].*",
+    )
+    language: Literal["ar"] = "ar"

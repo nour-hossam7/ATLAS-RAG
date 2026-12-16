@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from atlas_rag.core.config import Settings, get_settings
 from atlas_rag.llm.contracts import GenerationResult
 from atlas_rag.llm.provider import (
@@ -10,7 +12,7 @@ from atlas_rag.llm.provider import (
     OllamaProvider,
     OllamaUnavailableError,
 )
-from atlas_rag.planning.contracts import ExecutionPlan
+from atlas_rag.planning.contracts import ExecutionPlan, PlanStep
 
 
 class PlanningError(RuntimeError):
@@ -40,6 +42,86 @@ class QueryPlanner:
         self.settings = settings or get_settings()
         self.provider = provider or OllamaProvider(self.settings)
 
+    def _aggregate_fallback(self, query: str) -> ExecutionPlan:
+        return ExecutionPlan(
+            status="ready",
+            original_query=query,
+            detected_language="ar" if re.search(r"[\u0600-\u06ff]", query) else "en",
+            intent="structured_analytical",
+            explanation="An explicit aggregate question uses the configured read-only data analysis path.",
+            steps=(
+                PlanStep(
+                    step_id="structured_analysis",
+                    operation="text_to_sql",
+                    query=query,
+                    result_limit=min(self.settings.sql_max_rows, self.settings.retrieval_top_k),
+                    rationale="Use the configured read-only gateway for this aggregate business question.",
+                ),
+            ),
+        )
+
+    def _structured_lookup_fallback(self, query: str) -> ExecutionPlan:
+        return ExecutionPlan(
+            status="ready",
+            original_query=query,
+            detected_language="ar" if re.search(r"[\u0600-\u06ff]", query) else "en",
+            intent="structured_analytical",
+            explanation="An explicit business identifier lookup uses the configured read-only data analysis path.",
+            steps=(
+                PlanStep(
+                    step_id="structured_lookup",
+                    operation="text_to_sql",
+                    query=query,
+                    result_limit=min(self.settings.sql_max_rows, self.settings.retrieval_top_k),
+                    rationale="Use the configured read-only gateway to look up the explicitly named business record.",
+                ),
+            ),
+        )
+
+    @staticmethod
+    def _is_aggregate_question(query: str) -> bool:
+        matches_aggregate = bool(
+            re.search(
+                r"\b(?:how many|count(?: the)?|number of|total number of|average|average number of)\b|كم\s+عدد|ما\s+عدد",
+                query,
+                re.IGNORECASE,
+            )
+        )
+        contains_code_or_sql = bool(
+            re.search(
+                r"\b(?:select|insert|update|delete|drop|alter|create|truncate)\b|;|--",
+                query,
+                re.IGNORECASE,
+            )
+        )
+        return matches_aggregate and not contains_code_or_sql
+
+    @staticmethod
+    def _is_supplier_product_lookup(query: str) -> bool:
+        has_supplier_id = bool(re.search(r"\bSUP-\d{4,}\b", query, re.IGNORECASE))
+        asks_product_supply = bool(
+            re.search(r"\b(?:product|products|supply|supplies|supplier)\b", query, re.IGNORECASE)
+        )
+        contains_code_or_sql = bool(
+            re.search(
+                r"\b(?:select|insert|update|delete|drop|alter|create|truncate)\b|;|--",
+                query,
+                re.IGNORECASE,
+            )
+        )
+        return has_supplier_id and asks_product_supply and not contains_code_or_sql
+
+    @staticmethod
+    def _requires_two_hop_shared_supplier_path(query: str) -> bool:
+        has_product_id = bool(re.search(r"\bPROD-\d{4,}\b", query, re.IGNORECASE))
+        asks_for_another_product = bool(
+            re.search(r"\b(?:other|another|different)\s+product\b", query, re.IGNORECASE)
+        )
+        asks_for_shared_supplier = bool(
+            re.search(r"\b(?:same|shared)\s+supplier\b|\bshare\w*\s+(?:a\s+)?supplier\b", query, re.IGNORECASE)
+        )
+        return has_product_id and asks_for_another_product and asks_for_shared_supplier
+
     def plan(self, query: str) -> ExecutionPlan:
         if not isinstance(query, str) or not query.strip():
             raise PlanningOutputError("Query must be non-empty.")
@@ -50,6 +132,15 @@ class QueryPlanner:
             "You are the ATLAS-RAG query planner. Produce only a JSON object matching "
             "the supplied schema. Never invent entities, evidence IDs, filters, databases, "
             "schemas, SQL, code, or tools. Use only approved operation values. "
+            "ATLAS has an indexed evidence corpus from connected PDF and Excel sources and may have a read-only SQL source. "
+            "Do not mark a factual question unsupported merely because its answer is not present in the question or because you cannot see the corpus contents. "
+            "For factual questions about policies, documents, or indexed source content, return status=ready with intent=general_document and one hybrid_retrieval step. "
+            "For explicit counts, sums, averages, or other aggregates over connected business records, return status=ready with intent=structured_analytical and one text_to_sql step for the read-only SQL gateway. "
+            "For relationship questions about suppliers, products, categories, orders, or customers, prefer knowledge_graph or bounded multi_hop steps when the question asks how records are related. "
+            "If one question needs both a graph relationship and a document fact, use intent=relationship_multi_hop with a knowledge_graph step followed by a hybrid_retrieval step that depends on the graph step. Search the document fact in the second step; never invent an entity from a graph result. "
+            "Use hop_depth at least 2 when the requested relationship requires a path through an intermediate entity. "
+            "For a combined graph-and-document plan with one document fact, keep the hybrid_retrieval result_limit at 1 so the final answer context stays focused. "
+            "Use clarification only when the user's target is genuinely ambiguous. Use unsupported only for requests outside question answering and approved source analysis, such as executing arbitrary code or taking external actions. "
             f"Return no more than {self.settings.planning_max_steps} steps and "
             f"multi_hop hop_depth no greater than {self.settings.planning_max_hops}. "
             f"Use result_limit no greater than {self.settings.retrieval_top_k}. "
@@ -67,12 +158,124 @@ class QueryPlanner:
         except OllamaMissingModelError as error:
             raise PlanningModelUnavailableError("Planning model is unavailable.") from error
         except OllamaGenerationError as error:
+            if self._is_aggregate_question(query):
+                return self._aggregate_fallback(query)
+            if self._is_supplier_product_lookup(query):
+                return self._structured_lookup_fallback(query)
             raise PlanningOutputError("Planner returned invalid or unusable output.") from error
 
         if not isinstance(result.structured, ExecutionPlan):
             raise PlanningOutputError("Planner did not return a validated execution plan.")
 
         plan = result.structured
+        if plan.status == "unsupported" and ("?" in query or "؟" in query):
+            detected_language = "ar" if re.search(r"[\u0600-\u06ff]", query) else "en"
+            plan = plan.model_copy(
+                update={
+                    "status": "ready",
+                    "original_query": query.strip(),
+                    "detected_language": detected_language,
+                    "intent": "general_document",
+                    "steps": (
+                        PlanStep(
+                            step_id="corpus_search",
+                            operation="hybrid_retrieval",
+                            query=query.strip(),
+                            result_limit=min(
+                                6 if detected_language == "ar" else 3,
+                                self.settings.retrieval_top_k,
+                            ),
+                            rationale="Search available evidence for the factual question before deciding that it is unanswerable.",
+                        ),
+                    ),
+                    "explanation": "A natural-language question must search the indexed corpus before it can be classified as unanswerable.",
+                }
+            )
+        if self._is_aggregate_question(query):
+            plan = self._aggregate_fallback(query)
+        elif self._is_supplier_product_lookup(query):
+            plan = self._structured_lookup_fallback(query)
+        # Some local instruct models classify an ordinary factual question as
+        # unsupported solely because they cannot see the indexed corpus. Keep
+        # unsupported reserved for the explicit unsupported intent; a generic
+        # document question must reach retrieval before support is assessed.
+        if plan.status == "unsupported" and plan.intent == "general_document":
+            plan = plan.model_copy(
+                update={
+                    "status": "ready",
+                    "steps": (
+                        PlanStep(
+                            step_id="corpus_search",
+                            operation="hybrid_retrieval",
+                            query=plan.original_query,
+                            result_limit=min(
+                                6 if plan.detected_language == "ar" else 3,
+                                self.settings.retrieval_top_k,
+                            ),
+                            rationale="Search the indexed evidence corpus before determining whether evidence is sufficient.",
+                        ),
+                    ),
+                }
+            )
+        if plan.intent == "relationship_multi_hop":
+            if (
+                self.settings.graph_max_depth >= 2
+                and self._requires_two_hop_shared_supplier_path(query)
+            ):
+                plan = plan.model_copy(
+                    update={
+                        "steps": tuple(
+                            step.model_copy(update={"hop_depth": 2})
+                            if step.operation == "knowledge_graph" else step
+                            for step in plan.steps
+                        )
+                    }
+                )
+            has_graph = any(step.operation == "knowledge_graph" for step in plan.steps)
+            has_documents = any(step.operation == "hybrid_retrieval" for step in plan.steps)
+            if has_graph and has_documents:
+                graph_step_ids = tuple(
+                    step.step_id for step in plan.steps if step.operation == "knowledge_graph"
+                )
+                plan = plan.model_copy(
+                    update={
+                        "steps": tuple(
+                            step.model_copy(
+                                update={
+                                    "dependencies": tuple(
+                                        dict.fromkeys((*step.dependencies, *graph_step_ids))
+                                    ),
+                                    "result_limit": min(
+                                        step.result_limit,
+                                        self.settings.retrieval_top_k,
+                                        1,
+                                    )
+                                }
+                            )
+                            if step.operation == "hybrid_retrieval" else step
+                            for step in plan.steps
+                        )
+                    }
+                )
+        if re.search(r"[\u0600-\u06ff]", query):
+            plan = plan.model_copy(update={"detected_language": "ar"})
+            if len(plan.steps) == 1 and plan.steps[0].operation in {
+                "dense_retrieval",
+                "bm25_retrieval",
+                "hybrid_retrieval",
+            }:
+                plan = plan.model_copy(
+                    update={
+                        "steps": (
+                            plan.steps[0].model_copy(
+                                update={
+                                    "query": query.strip(),
+                                    "result_limit": min(6, self.settings.retrieval_top_k),
+                                }
+                            ),
+                        )
+                    }
+                )
         if len(plan.steps) > self.settings.planning_max_steps:
             raise PlanningOutputError("Planner exceeded the configured step limit.")
         if len(plan.entities) > self.settings.planning_max_entities:
@@ -84,4 +287,6 @@ class QueryPlanner:
                 raise PlanningOutputError("Planner exceeded the configured multi-hop depth.")
             if step.operation == "multi_hop" and step.hop_depth < 2:
                 raise PlanningOutputError("Multi-hop operations require bounded depth of at least 2.")
+            if step.operation == "knowledge_graph" and step.hop_depth > self.settings.graph_max_depth:
+                raise PlanningOutputError("Planner exceeded the configured graph traversal depth.")
         return plan

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from typing import Any
 from uuid import UUID
 
 from atlas_rag.core.config import Settings, get_settings
@@ -11,6 +12,7 @@ from atlas_rag.planning.contracts import ExecutionPlan
 from atlas_rag.reasoning.contracts import EvidenceRef, ReasoningResult, ReasoningStepResult
 
 StepExecutor = Callable[..., tuple[EvidenceRef, ...]]
+StepObserver = Callable[[Any, str, dict[str, Any]], None]
 
 
 class MultiHopError(RuntimeError):
@@ -23,9 +25,11 @@ class MultiHopExecutor:
         *,
         executors: dict[str, StepExecutor],
         settings: Settings | None = None,
+        on_step: StepObserver | None = None,
     ) -> None:
         self.executors = executors
         self.settings = settings or get_settings()
+        self.on_step = on_step
 
     def execute(self, workspace_id: UUID, plan: ExecutionPlan) -> ReasoningResult:
         if plan.status != "ready":
@@ -45,6 +49,7 @@ class MultiHopExecutor:
         remaining = list(plan.steps)
         completed_ids: set[str] = set()
         completed_step_keys: dict[tuple[object, ...], tuple[EvidenceRef, ...]] = {}
+        evidence_by_step: dict[str, tuple[EvidenceRef, ...]] = {}
         step_results: list[ReasoningStepResult] = []
         evidence_by_id: dict[UUID, EvidenceRef] = {}
         started = time.monotonic()
@@ -93,8 +98,11 @@ class MultiHopExecutor:
                 tuple((item.field, item.operator, str(item.value)) for item in step.filters),
             )
             try:
+                if self.on_step:
+                    self.on_step(step, "started", {})
                 if step_key in completed_step_keys:
                     evidence = completed_step_keys[step_key]
+                    evidence_by_step[step.step_id] = evidence
                     for item in evidence:
                         evidence_by_id[item.evidence_id] = item
                     step_results.append(
@@ -105,6 +113,8 @@ class MultiHopExecutor:
                             evidence=evidence,
                         )
                     )
+                    if self.on_step:
+                        self.on_step(step, "completed", {"evidence_count": len(evidence), "cached": True})
                     completed_ids.add(step.step_id)
                     continue
                 returned_evidence = executor(
@@ -114,6 +124,11 @@ class MultiHopExecutor:
                     result_limit=min(step.result_limit, self.settings.retrieval_top_k),
                     hop_depth=step.hop_depth,
                     step_key=step_key,
+                    dependency_evidence=tuple(
+                        item
+                        for dependency in step.dependencies
+                        for item in evidence_by_step.get(dependency, ())
+                    ),
                 )
                 evidence = tuple(
                     item
@@ -130,10 +145,13 @@ class MultiHopExecutor:
                             error_code="cross_workspace_evidence",
                         )
                     )
+                    if self.on_step:
+                        self.on_step(step, "failed", {"error_code": "cross_workspace_evidence"})
                     continue
                 for item in evidence:
                     evidence_by_id[item.evidence_id] = item
                 completed_step_keys[step_key] = evidence
+                evidence_by_step[step.step_id] = evidence
                 step_results.append(
                     ReasoningStepResult(
                         step_id=step.step_id,
@@ -142,9 +160,13 @@ class MultiHopExecutor:
                         evidence=evidence,
                     )
                 )
+                if self.on_step:
+                    self.on_step(step, "completed", {"evidence_count": len(evidence), "cached": False})
                 completed_ids.add(step.step_id)
             except Exception as error:
                 failed = True
+                if self.on_step:
+                    self.on_step(step, "failed", {"error_code": type(error).__name__})
                 step_results.append(
                     ReasoningStepResult(
                         step_id=step.step_id,

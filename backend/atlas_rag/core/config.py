@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     multihop_max_steps: int = Field(default=6, ge=1, le=12)
     multihop_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
     context_max_chars: int = Field(default=12000, ge=512, le=100000)
+    context_max_items: int = Field(default=3, ge=1, le=20)
     database_url: SecretStr | None = None
     source_owner_database_url: SecretStr | None = None
     source_reader_database_url: SecretStr | None = None

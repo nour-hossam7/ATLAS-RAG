@@ -29,9 +29,11 @@ class StubProvider:
         self.error = error
         self.schema = None
         self.prompt = None
+        self.system = None
 
     def generate(self, prompt, *, system=None, structured_schema=None):
         self.prompt = prompt
+        self.system = system
         self.schema = structured_schema
         if self.error:
             raise self.error
@@ -90,8 +92,12 @@ def test_supported_intents_and_language_routes(intent: str, operation: str, lang
         entities=("supplier",) if intent == "relationship_multi_hop" else ("policy",),
     )
     provider = StubProvider(plan)
-    result = QueryPlanner(provider=provider, settings=Settings()).plan("test query")
-    assert result is plan
+    query = "ما السؤال؟" if language == "ar" else "test query"
+    result = QueryPlanner(provider=provider, settings=Settings()).plan(query)
+    if language == "ar" and operation in {"dense_retrieval", "bm25_retrieval", "hybrid_retrieval"}:
+        assert result.steps[0].query == query
+    else:
+        assert result == plan
     assert provider.schema is ExecutionPlan
 
 
@@ -112,6 +118,130 @@ def test_arabic_and_english_plan_examples() -> None:
     )
     assert QueryPlanner(provider=StubProvider(arabic)).plan(arabic.original_query).detected_language == "ar"
     assert QueryPlanner(provider=StubProvider(english)).plan(english.original_query).detected_language == "en"
+
+
+def test_arabic_retrieval_preserves_original_query_text() -> None:
+    question = "ما مدة الإرجاع بعد التسليم؟"
+    plan = ready_plan(
+        "hybrid_retrieval",
+        "hybrid_retrieval",
+        "en",
+        original_query=question,
+        steps=(step("hybrid_retrieval", query="Returns policy window"),),
+    )
+
+    result = QueryPlanner(provider=StubProvider(plan), settings=Settings()).plan(question)
+
+    assert result.detected_language == "ar"
+    assert result.steps[0].query == question
+    assert result.steps[0].result_limit == 6
+
+
+def test_arabic_factual_question_is_retrieved_after_unsupported_planner_result() -> None:
+    question = "ما المدة المتاحة لطلب إرجاع المنتج بعد التسليم؟"
+    unsupported = ExecutionPlan(
+        status="unsupported",
+        original_query=question,
+        detected_language="ar",
+        intent="unsupported",
+        explanation="The planner could not identify the Arabic request.",
+        steps=(),
+    )
+
+    result = QueryPlanner(provider=StubProvider(unsupported), settings=Settings()).plan(question)
+
+    assert result.status == "ready"
+    assert result.intent == "general_document"
+    assert result.detected_language == "ar"
+    assert result.steps[0].operation == "hybrid_retrieval"
+    assert result.steps[0].query == question
+
+
+def test_english_factual_question_is_retrieved_after_unsupported_planner_result() -> None:
+    question = "What order value qualifies for free standard delivery?"
+    unsupported = ExecutionPlan(
+        status="unsupported",
+        original_query=question,
+        detected_language="en",
+        intent="unsupported",
+        explanation="The planner could not identify the factual request.",
+        steps=(),
+    )
+
+    result = QueryPlanner(provider=StubProvider(unsupported), settings=Settings()).plan(question)
+
+    assert result.status == "ready"
+    assert result.intent == "general_document"
+    assert result.detected_language == "en"
+    assert result.steps[0].operation == "hybrid_retrieval"
+    assert result.steps[0].query == question
+
+
+def test_relationship_and_document_question_can_execute_dependency_plan() -> None:
+    graph = step(
+        "knowledge_graph",
+        step_id="supplier_path",
+        query="Trace the supplier path for PROD-0001",
+        hop_depth=2,
+    )
+    policy = step(
+        "hybrid_retrieval",
+        step_id="returns_policy",
+        query="Find the return window in the returns policy",
+    )
+    plan = ready_plan(
+        "relationship_multi_hop",
+        "knowledge_graph",
+        entities=("product_prod_0001",),
+        steps=(graph, policy),
+    )
+    provider = StubProvider(plan)
+
+    result = QueryPlanner(provider=provider, settings=Settings()).plan(
+        "Which other product shares a supplier with PROD-0001, and what is its return window?"
+    )
+
+    assert result.steps[0] == graph
+    assert result.steps[1].step_id == policy.step_id
+    assert result.steps[1].dependencies == ("supplier_path",)
+    assert result.steps[1].result_limit == 1
+    assert "both a graph relationship and a document fact" in (provider.system or "")
+
+
+def test_graph_traversal_cannot_exceed_configured_depth() -> None:
+    graph = step("knowledge_graph", hop_depth=4)
+    plan = ready_plan(
+        "relationship_multi_hop",
+        "knowledge_graph",
+        steps=(graph,),
+    )
+
+    with pytest.raises(PlanningOutputError, match="graph traversal depth"):
+        QueryPlanner(
+            provider=StubProvider(plan),
+            settings=Settings(graph_max_depth=3, planning_max_hops=5),
+        ).plan("trace relationship")
+
+
+def test_shared_supplier_question_requires_two_graph_hops() -> None:
+    graph = step("knowledge_graph", step_id="supplier_path", hop_depth=1)
+    policy = step(
+        "hybrid_retrieval",
+        step_id="returns_policy",
+        dependencies=("supplier_path",),
+    )
+    plan = ready_plan(
+        "relationship_multi_hop",
+        "knowledge_graph",
+        steps=(graph, policy),
+    )
+
+    result = QueryPlanner(provider=StubProvider(plan), settings=Settings()).plan(
+        "Which other product shares a supplier with PROD-0001, and what return window applies?"
+    )
+
+    assert result.steps[0].hop_depth == 2
+    assert result.steps[1].result_limit == 1
 
 
 def test_multistep_dependencies_are_ordered_and_bounded() -> None:
@@ -172,6 +302,92 @@ def test_ambiguous_clarification_and_unsupported() -> None:
     )
     assert clarification.steps == ()
     assert unsupported.steps == ()
+
+
+def test_generic_document_question_falls_back_to_corpus_retrieval() -> None:
+    unsupported = ExecutionPlan.model_validate(
+        {
+            "status": "unsupported",
+            "original_query": "How long is the returns window?",
+            "detected_language": "en",
+            "intent": "general_document",
+            "explanation": "The planner cannot inspect indexed documents.",
+        }
+    )
+
+    plan = QueryPlanner(provider=StubProvider(unsupported), settings=Settings()).plan(
+        unsupported.original_query
+    )
+
+    assert plan.status == "ready"
+    assert plan.steps[0].operation == "hybrid_retrieval"
+    assert plan.steps[0].query == unsupported.original_query
+    assert plan.steps[0].result_limit == 3
+
+
+def test_arabic_document_fallback_keeps_more_candidates_for_cross_script_hits() -> None:
+    query = "ما مدة إرجاع المنتجات؟"
+    unsupported = ExecutionPlan.model_validate(
+        {
+            "status": "unsupported",
+            "original_query": query,
+            "detected_language": "ar",
+            "intent": "general_document",
+            "explanation": "The planner cannot inspect indexed documents.",
+        }
+    )
+
+    plan = QueryPlanner(provider=StubProvider(unsupported), settings=Settings()).plan(query)
+
+    assert plan.steps[0].result_limit == 6
+
+
+def test_explicit_business_count_routes_to_read_only_sql() -> None:
+    plan = QueryPlanner(
+        provider=StubProvider(
+            ExecutionPlan.model_validate(
+                {
+                    "status": "unsupported",
+                    "original_query": "How many orders are in the connected business data?",
+                    "detected_language": "en",
+                    "intent": "unsupported",
+                    "explanation": "The planner misclassified a count question.",
+                }
+            )
+        ),
+        settings=Settings(),
+    ).plan("How many orders are in the connected business data?")
+
+    assert plan.intent == "structured_analytical"
+    assert plan.steps[0].operation == "text_to_sql"
+    assert plan.steps[0].query == "How many orders are in the connected business data?"
+
+
+def test_aggregate_question_uses_safe_route_when_model_output_is_invalid() -> None:
+    planner = QueryPlanner(
+        provider=StubProvider(error=OllamaGenerationError("unsafe explanation")),
+        settings=Settings(),
+    )
+
+    plan = planner.plan("How many orders are in the database?")
+
+    assert plan.status == "ready"
+    assert plan.steps[0].operation == "text_to_sql"
+
+
+def test_explicit_supplier_product_lookup_uses_allowlisted_sql_route() -> None:
+    query = "Which products does supplier SUP-0001 supply?"
+    planner = QueryPlanner(
+        provider=StubProvider(error=OllamaGenerationError("unsafe planner output")),
+        settings=Settings(),
+    )
+
+    plan = planner.plan(query)
+
+    assert plan.status == "ready"
+    assert plan.intent == "structured_analytical"
+    assert plan.steps[0].operation == "text_to_sql"
+    assert plan.steps[0].query == query
 
 
 def test_invalid_json_and_malformed_provider_output() -> None:
@@ -262,3 +478,4 @@ def test_schema_constrained_generation_is_requested() -> None:
     provider = StubProvider(plan)
     QueryPlanner(provider=provider).plan("Find policy")
     assert provider.schema is ExecutionPlan
+    assert "read-only SQL" in (provider.system or "")

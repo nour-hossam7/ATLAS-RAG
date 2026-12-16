@@ -1,43 +1,48 @@
-"""Main Ask API and typed real-time event stream."""
+"""Query-run submission, persistence, recovery, and real-time event routes."""
 
 from __future__ import annotations
 
-from pathlib import Path
-from uuid import UUID, uuid4
+import asyncio
+from datetime import datetime
+from typing import Any
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from atlas_rag.citations.validator import CitationValidationError, validate_citations
-from atlas_rag.db.models import Conversation, EvidenceItem, Workspace
-from atlas_rag.db.session import get_session
-from atlas_rag.generation.context import assemble_context
-from atlas_rag.generation.contracts import Citation, GroundedAnswer
-from atlas_rag.generation.generator import GroundedGenerator
-from atlas_rag.ingestion.excel import ingest_excel
-from atlas_rag.ingestion.pdf import ingest_pdf
-from atlas_rag.ingestion.storage import PDF_STORAGE_ROOT
-from atlas_rag.parsers.excel import parse_excel
-from atlas_rag.planning.planner import (
-    PlanningError,
-    PlanningUnavailableError,
-    QueryPlanner,
-)
-from atlas_rag.reasoning.contracts import EvidenceRef
-from atlas_rag.retrieval.hybrid import search_hybrid
+from atlas_rag.db.models import Citation as CitationRecord
+from atlas_rag.db.models import EvidenceItem, Message, QueryRun, QueryStep, Workspace
+from atlas_rag.db.session import get_session, get_session_factory
+from atlas_rag.orchestration.events import query_event_hub
+from atlas_rag.orchestration.service import run_query_background, submit_query_run
 
-router = APIRouter(tags=["ask"])
-DATASET_DIR = Path(__file__).resolve().parents[4] / "data" / "synthetic" / "v1.0.0"
+router = APIRouter(tags=["query-runs"])
 
 
 class AskRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-
     workspace_id: UUID | None = None
     question: str = Field(min_length=1, max_length=4000)
     conversation_id: UUID | None = None
+
+
+class SubmissionResponse(BaseModel):
+    run_id: UUID
+    request_id: UUID
+    trace_id: str
+    workspace_id: UUID
+    conversation_id: UUID
+    status: str
+
+
+class CitationResponse(BaseModel):
+    evidence_id: UUID
+    source_id: UUID
+    document_id: UUID | None
+    label: str
+    location: dict[str, Any]
 
 
 class EvidenceResponse(BaseModel):
@@ -46,228 +51,272 @@ class EvidenceResponse(BaseModel):
     source_id: UUID
     document_id: UUID | None
     kind: str
-    text: str
-    provenance: dict[str, object]
+    content: str
+    provenance: dict[str, Any]
     score: float | None = None
     channel: str | None = None
 
 
-class AskResponse(BaseModel):
-    request_id: UUID
-    trace_id: UUID
-    workspace_id: UUID
+class QueryStepResponse(BaseModel):
+    sequence: int
+    stage: str
     status: str
-    answer_status: str
-    answer: str
-    citations: tuple[Citation, ...]
+    duration_ms: int | None
+    summary: str | None
+    error_code: str | None
+    metadata: dict[str, Any]
+
+
+class QueryRunResponse(BaseModel):
+    run_id: UUID
+    trace_id: str
+    workspace_id: UUID
+    conversation_id: UUID
+    question: str
+    status: str
+    answer_status: str | None
+    answer: str | None
+    citations: tuple[CitationResponse, ...]
     evidence: tuple[EvidenceResponse, ...]
-    plan_status: str
-    plan_intent: str
-    operations: tuple[str, ...]
-    failures: tuple[dict[str, str], ...] = ()
+    steps: tuple[QueryStepResponse, ...]
+    created_at: datetime | None
+    finished_at: datetime | None
 
 
-def _get_or_create_workspace(session: Session, workspace_id: UUID | None) -> Workspace:
-    if workspace_id is not None:
-        workspace = session.get(Workspace, workspace_id)
-        if workspace is None:
-            raise HTTPException(status_code=404, detail={"code": "workspace_not_found"})
-        return workspace
-    workspace = session.scalar(
-        select(Workspace).where(Workspace.slug == "default")
-    )
+class QueryEvent(BaseModel):
+    run_id: UUID
+    sequence: int = Field(ge=1)
+    timestamp: datetime
+    event: str
+    payload: dict[str, Any]
+
+
+def _default_workspace(session: Session) -> Workspace:
+    workspace = session.scalar(select(Workspace).where(Workspace.slug == "default"))
     if workspace is None:
         workspace = Workspace(name="Local Workspace", slug="default")
         session.add(workspace)
-        session.flush()
+        session.commit()
     return workspace
 
 
-def _ensure_synthetic_evidence(session: Session, workspace: Workspace) -> int:
-    existing = session.scalar(
-        select(EvidenceItem.id)
-        .where(EvidenceItem.workspace_id == workspace.id)
-        .limit(1)
+def _submit(
+    *,
+    session: Session,
+    background_tasks: BackgroundTasks,
+    workspace_id: UUID,
+    question: str,
+    conversation_id: UUID | None,
+) -> SubmissionResponse:
+    try:
+        run = submit_query_run(
+            session,
+            workspace_id=workspace_id,
+            question=question,
+            conversation_id=conversation_id,
+        )
+    except LookupError as error:
+        code = str(error)
+        raise HTTPException(status_code=404, detail={"code": code}) from error
+    background_tasks.add_task(run_query_background, run.id)
+    return SubmissionResponse(
+        run_id=run.id,
+        request_id=run.id,
+        trace_id=run.trace_id,
+        workspace_id=run.workspace_id,
+        conversation_id=run.conversation_id,
+        status=run.status,
     )
-    if existing is not None:
-        return 0
-
-    loaded = 0
-    for filename in (
-        "POL-SHIPPING_v1.0_en.pdf",
-        "POL-RETURNS_v1.0_en.pdf",
-        "POL-REFUNDS_v1.0_en.pdf",
-    ):
-        path = DATASET_DIR / "policies" / filename
-        if not path.is_file():
-            continue
-        try:
-            ingest_pdf(
-                session,
-                workspace.id,
-                filename,
-                "application/pdf",
-                path.read_bytes(),
-            )
-            loaded += 1
-        except Exception:
-            session.rollback()
-    workbook = DATASET_DIR / "ecommerce_operations.xlsx"
-    if workbook.is_file():
-        try:
-            ingest_excel(
-                session,
-                workspace.id,
-                workbook.name,
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                workbook.read_bytes(),
-            )
-            loaded += 1
-        except Exception:
-            session.rollback()
-    return loaded
 
 
-def _event_payload(request_id: UUID, event: str, payload: dict[str, object]) -> dict[str, object]:
-    return {"request_id": str(request_id), "event": event, "payload": payload}
-
-
-@router.post("/ask", response_model=AskResponse)
+@router.post("/ask", response_model=SubmissionResponse, status_code=202)
 def ask(
     request: AskRequest,
+    background_tasks: BackgroundTasks,
     session: Session = Depends(get_session),
-) -> AskResponse:
-    request_id = uuid4()
-    trace_id = uuid4()
-    workspace = _get_or_create_workspace(session, request.workspace_id)
-    _ensure_synthetic_evidence(session, workspace)
-
-    try:
-        plan = QueryPlanner().plan(request.question)
-        planner_status = plan.status
-        operations = tuple(
-            step.operation for step in plan.steps
-        )
-    except PlanningUnavailableError:
-        planner_status = "unsupported"
-        operations = ()
-        plan = None
-    except PlanningError:
-        planner_status = "unsupported"
-        operations = ()
-        plan = None
-
-    if plan is not None and plan.status == "ready":
-        retrieval = search_hybrid(
-            session,
-            workspace.id,
-            request.question,
-            top_k=10,
-            allow_partial=True,
-        )
-        evidence_refs = tuple(
-            EvidenceRef(
-                evidence_id=hit.evidence_id,
-                workspace_id=hit.workspace_id,
-                source_id=hit.source_id,
-                document_id=hit.document_id,
-                kind="retrieval_text",
-                text=hit.content,
-                provenance=hit.provenance,
-                score=hit.rrf_score,
-                channel="+".join(hit.channels),
-            )
-            for hit in retrieval.hits
-        )
-        failures = tuple(
-            {"channel": failure.channel, "error": failure.error_type}
-            for failure in retrieval.failures
-        )
-    else:
-        evidence_refs = ()
-        failures = ()
-
-    selected = assemble_context(evidence_refs)
-    language = "ar" if any("\u0600" <= char <= "\u06ff" for char in request.question) else "en"
-    try:
-        answer = GroundedGenerator().generate(
-            question=request.question,
-            language=language,
-            evidence=selected,
-        )
-    except Exception:
-        answer = GroundedAnswer(
-            status="insufficient",
-            answer=(
-                "لا تتوفر أدلة كافية لإجابة هذا السؤال." if language == "ar"
-                else "Insufficient evidence is available to answer this question."
-            ),
-            citations=(),
-            language=language,
-        )
-
-    try:
-        validated_citations = validate_citations(
-            session,
-            workspace_id=workspace.id,
-            supplied_evidence=selected,
-            answer=answer,
-        )
-    except CitationValidationError:
-        answer = GroundedAnswer(
-            status="insufficient",
-            answer=(
-                "لا تتوفر أدلة صالحة لإجابة هذا السؤال." if language == "ar"
-                else "Valid evidence is not available to support an answer."
-            ),
-            citations=(),
-            language=language,
-        )
-        validated_citations = ()
-
-    evidence_response = tuple(
-        EvidenceResponse(
-            evidence_id=item.evidence_id,
-            workspace_id=item.workspace_id,
-            source_id=item.source_id,
-            document_id=item.document_id,
-            kind=item.kind,
-            text=item.text,
-            provenance=item.provenance,
-            score=item.score,
-            channel=item.channel,
-        )
-        for item in selected
-    )
-    session.commit()
-    return AskResponse(
-        request_id=request_id,
-        trace_id=trace_id,
+) -> SubmissionResponse:
+    workspace = session.get(Workspace, request.workspace_id) if request.workspace_id else _default_workspace(session)
+    if workspace is None:
+        raise HTTPException(status_code=404, detail={"code": "workspace_not_found"})
+    return _submit(
+        session=session,
+        background_tasks=background_tasks,
         workspace_id=workspace.id,
-        status="partial" if failures else "completed",
-        answer_status=answer.status,
-        answer=answer.answer,
-        citations=validated_citations,
-        evidence=evidence_response,
-        plan_status=planner_status,
-        plan_intent=plan.intent if plan is not None else "unsupported",
-        operations=operations,
-        failures=failures,
+        question=request.question,
+        conversation_id=request.conversation_id,
     )
 
 
-@router.websocket("/ws/ask/{request_id}")
-async def ask_events(websocket: WebSocket, request_id: str):
-    await websocket.accept()
+@router.post("/workspaces/{workspace_id}/query-runs", response_model=SubmissionResponse, status_code=202)
+def create_query_run(
+    workspace_id: UUID,
+    request: AskRequest,
+    background_tasks: BackgroundTasks,
+    session: Session = Depends(get_session),
+) -> SubmissionResponse:
+    if request.workspace_id is not None and request.workspace_id != workspace_id:
+        raise HTTPException(status_code=422, detail={"code": "workspace_id_mismatch"})
+    return _submit(
+        session=session,
+        background_tasks=background_tasks,
+        workspace_id=workspace_id,
+        question=request.question,
+        conversation_id=request.conversation_id,
+    )
+
+
+def _run_response(session: Session, run: QueryRun) -> QueryRunResponse:
+    steps = session.scalars(
+        select(QueryStep).where(QueryStep.query_run_id == run.id).order_by(QueryStep.sequence)
+    ).all()
+    answer_message = session.scalar(
+        select(Message).where(Message.query_run_id == run.id, Message.role == "assistant")
+    )
+    citation_rows = session.scalars(
+        select(CitationRecord).where(CitationRecord.message_id == answer_message.id)
+    ).all() if answer_message else []
+    evidence_ids = {
+        UUID(value)
+        for step in steps
+        for value in step.metadata_json.get("evidence_ids", [])
+        if isinstance(value, str)
+    }
+    evidence_rows = session.scalars(
+        select(EvidenceItem).where(
+            EvidenceItem.workspace_id == run.workspace_id,
+            EvidenceItem.id.in_(evidence_ids),
+        )
+    ).all() if evidence_ids else []
+    evidence_by_id = {row.id: row for row in evidence_rows}
+    score_by_id: dict[UUID, tuple[float | None, str | None]] = {}
+    for step in steps:
+        for item in step.metadata_json.get("hits", []):
+            try:
+                score_by_id[UUID(item["evidence_id"])] = (item.get("score"), item.get("channel"))
+            except (ValueError, TypeError, KeyError):
+                continue
+    return QueryRunResponse(
+        run_id=run.id,
+        trace_id=run.trace_id,
+        workspace_id=run.workspace_id,
+        conversation_id=run.conversation_id,
+        question=run.question,
+        status=run.status,
+        answer_status=run.answer_status,
+        answer=run.answer,
+        citations=tuple(
+            CitationResponse(
+                evidence_id=row.evidence_id,
+                source_id=evidence_by_id[row.evidence_id].source_id,
+                document_id=evidence_by_id[row.evidence_id].document_id,
+                label=row.label,
+                location=row.location,
+            )
+            for row in citation_rows
+            if row.evidence_id in evidence_by_id
+        ),
+        evidence=tuple(
+            EvidenceResponse(
+                evidence_id=row.id,
+                workspace_id=row.workspace_id,
+                source_id=row.source_id,
+                document_id=row.document_id,
+                kind=row.kind,
+                content=row.content,
+                provenance=row.provenance,
+                score=score_by_id.get(row.id, (None, None))[0],
+                channel=score_by_id.get(row.id, (None, None))[1],
+            )
+            for row in evidence_rows
+        ),
+        steps=tuple(
+            QueryStepResponse(
+                sequence=row.sequence,
+                stage=row.stage,
+                status=row.status,
+                duration_ms=row.duration_ms,
+                summary=row.safe_summary,
+                error_code=row.error_code,
+                metadata=row.metadata_json,
+            )
+            for row in steps
+        ),
+        created_at=run.created_at,
+        finished_at=run.finished_at,
+    )
+
+
+@router.get("/query-runs/{run_id}", response_model=QueryRunResponse)
+def get_query_run(run_id: UUID, session: Session = Depends(get_session)) -> QueryRunResponse:
+    run = session.get(QueryRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail={"code": "query_run_not_found"})
+    return _run_response(session, run)
+
+
+@router.get("/workspaces/{workspace_id}/query-runs", response_model=tuple[QueryRunResponse, ...])
+def list_query_runs(
+    workspace_id: UUID,
+    limit: int = Query(default=20, ge=1, le=100),
+    session: Session = Depends(get_session),
+) -> tuple[QueryRunResponse, ...]:
+    if session.get(Workspace, workspace_id) is None:
+        raise HTTPException(status_code=404, detail={"code": "workspace_not_found"})
+    rows = session.scalars(
+        select(QueryRun)
+        .where(QueryRun.workspace_id == workspace_id)
+        .order_by(QueryRun.created_at.desc(), QueryRun.id.desc())
+        .limit(limit)
+    ).all()
+    return tuple(_run_response(session, row) for row in rows)
+
+
+@router.get("/query-runs/{run_id}/steps", response_model=tuple[QueryStepResponse, ...])
+def get_query_steps(run_id: UUID, session: Session = Depends(get_session)) -> tuple[QueryStepResponse, ...]:
+    run = session.get(QueryRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail={"code": "query_run_not_found"})
+    return _run_response(session, run).steps
+
+
+@router.websocket("/query-runs/{run_id}/events")
+async def query_run_events(
+    websocket: WebSocket,
+    run_id: UUID,
+    after: int = Query(default=0, ge=0),
+) -> None:
+    session = get_session_factory()()
     try:
-        await websocket.send_json(
-            _event_payload(UUID(request_id), "request.accepted", {})
-        )
-        await websocket.send_json(
-            _event_payload(UUID(request_id), "planning.completed", {"status": "available"})
-        )
-        await websocket.send_json(
-            _event_payload(UUID(request_id), "final.answer", {"status": "ready"})
-        )
+        run = session.get(QueryRun, run_id)
+        if run is None:
+            await websocket.close(code=4404, reason="query_run_not_found")
+            return
+        await websocket.accept()
+        cursor = after
+        sent_any = False
+        while True:
+            pending = query_event_hub.after(run_id, cursor)
+            for item in pending:
+                await websocket.send_json(item)
+                cursor = item["sequence"]
+                sent_any = True
+            if query_event_hub.is_terminal(run_id):
+                break
+            if not pending:
+                # On process restart, HTTP remains authoritative and this event lets the
+                # client recover the persisted state without fabricating old stage events.
+                session.refresh(run)
+                if run.status in {"completed", "partial", "failed"} and not sent_any:
+                    await websocket.send_json({
+                        "run_id": str(run.id),
+                        "sequence": cursor + 1,
+                        "timestamp": datetime.now().astimezone().isoformat(),
+                        "event": "run.recovered",
+                        "payload": {"status": run.status, "answer_status": run.answer_status},
+                    })
+                    break
+                await asyncio.sleep(0.15)
     except WebSocketDisconnect:
         return
+    finally:
+        session.close()

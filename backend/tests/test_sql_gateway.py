@@ -143,6 +143,21 @@ def test_ollama_generation_uses_json_schema_and_parameters() -> None:
     assert provider.schema is GeneratedSQL
 
 
+def test_supplier_product_lookup_uses_parameterized_allowlisted_template() -> None:
+    provider = StubProvider(error=OllamaUnavailableError("model should not be needed for this exact filter"))
+    gateway = SafeSQLGateway(provider=provider)
+
+    generated = gateway.generate(
+        SQLGenerationRequest(question="Which products does supplier SUP-0001 supply?")
+    )
+    validated = gateway.validate(generated)
+
+    assert validated.valid
+    assert validated.allowed_tables == ("products",)
+    assert generated.parameters == {"supplier_id": "SUP-0001"}
+    assert "%(supplier_id)s" in generated.sql
+
+
 @pytest.mark.parametrize(
     "error",
     [

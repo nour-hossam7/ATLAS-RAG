@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from atlas_rag.db.models import IngestionJob
+from atlas_rag.db.models import Document, EvidenceItem, IngestionJob
 from atlas_rag.db.session import get_session
 from atlas_rag.ingestion.excel import ExcelJobError, ExcelIngestionResult, ingest_excel
 from atlas_rag.ingestion.pdf import PDFJobError, PDFIngestionResult, ingest_pdf
@@ -22,6 +22,8 @@ from atlas_rag.parsers.excel import (
 )
 from atlas_rag.parsers.pdf import MAX_PDF_BYTES, PDFIngestionError, validate_pdf_upload_metadata
 from atlas_rag.retrieval.bm25 import BM25IndexBuildError, build_bm25_index
+from atlas_rag.embeddings.service import embed_missing_evidence
+from sqlalchemy import select
 
 router = APIRouter(tags=["sources"])
 
@@ -151,18 +153,32 @@ async def upload_source_file(
         )
         is_unsupported_pdf = isinstance(result, PDFIngestionResult) and result.status == "unsupported"
         if not is_unsupported_pdf:
+            failure_code: str | None = None
             try:
                 build_bm25_index(session, workspace_id)
             except BM25IndexBuildError:
+                failure_code = "bm25_index_failed"
+            if failure_code is None:
+                evidence_ids = session.scalars(
+                    select(EvidenceItem.id)
+                    .where(EvidenceItem.document_id == result.document_id)
+                    .order_by(EvidenceItem.id)
+                ).all()
+                try:
+                    embed_missing_evidence(session, evidence_ids=evidence_ids)
+                except Exception:
+                    session.rollback()
+                    failure_code = "embedding_failed"
+            if failure_code is not None:
                 session.rollback()
                 job = session.get(IngestionJob, result.job_id)
                 if job is not None:
-                    job.stage = "bm25_indexing"
+                    job.stage = "bm25_indexing" if failure_code == "bm25_index_failed" else "embedding"
                     job.status = "partial"
-                    job.failure_code = "bm25_index_failed"
+                    job.failure_code = failure_code
                     job.finished_at = datetime.now(UTC)
                     session.commit()
-                result = replace(result, failure_code="bm25_index_failed")
+                result = replace(result, failure_code=failure_code)
     except PDFJobError as error:
         raise HTTPException(
             status_code=error.status_code,

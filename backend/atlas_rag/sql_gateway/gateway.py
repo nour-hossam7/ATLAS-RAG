@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+import re
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -16,7 +17,7 @@ from atlas_rag.llm.provider import (
     OllamaProvider,
     OllamaUnavailableError,
 )
-from atlas_rag.sql_gateway.allowlist import ALLOWED_SCHEMAS, SCHEMA_COLUMNS
+from atlas_rag.sql_gateway.allowlist import ALLOWED_SCHEMAS, SCHEMA_COLUMNS, TABLE_ALLOWLIST
 from atlas_rag.sql_gateway.contracts import (
     ColumnMetadata,
     GeneratedSQL,
@@ -71,7 +72,70 @@ class SafeSQLGateway:
             raise SQLGatewayConfigurationError("Only the dedicated source reader identity is allowed.")
         return dsn
 
+    def inspect_source(self) -> dict[str, Any]:
+        """Read a bounded allowlisted schema snapshot using the dedicated reader role."""
+        connection = None
+        try:
+            connection = self.connection_factory(self._reader_dsn())
+            with connection.cursor() as cursor:
+                cursor.execute("BEGIN READ ONLY")
+                cursor.execute(
+                    "SELECT current_database(), current_user, "
+                    "current_setting('transaction_read_only')"
+                )
+                identity = cursor.fetchone()
+                if (
+                    not identity
+                    or identity[0] != "atlas_ecommerce_source"
+                    or identity[1] != "atlas_source_reader"
+                    or str(identity[2]).lower() != "on"
+                ):
+                    raise SQLGatewayConfigurationError("External source identity or read-only state is invalid.")
+                cursor.execute(
+                    "SELECT table_name, column_name, data_type "
+                    "FROM information_schema.columns "
+                    "WHERE table_schema = %s ORDER BY table_name, ordinal_position",
+                    ("ecommerce",),
+                )
+                columns = cursor.fetchall()
+            result: dict[str, list[dict[str, str]]] = {}
+            for table, column, data_type in columns:
+                if table in TABLE_ALLOWLIST and column in SCHEMA_COLUMNS[table]:
+                    result.setdefault(table, []).append({"name": column, "type": str(data_type)})
+            return {"database": "atlas_ecommerce_source", "schema": "ecommerce", "tables": result}
+        except SQLGatewayError:
+            if connection is not None and hasattr(connection, "rollback"):
+                connection.rollback()
+            raise
+        except Exception as error:
+            if connection is not None and hasattr(connection, "rollback"):
+                connection.rollback()
+            raise SQLGatewayExecutionError("External source schema inspection failed.") from error
+        finally:
+            if connection is not None:
+                connection.close()
+
     def generate(self, request: SQLGenerationRequest) -> GeneratedSQL:
+        supplier_id = re.search(r"\b(SUP-\d{4,})\b", request.question, re.IGNORECASE)
+        product_lookup = re.search(
+            r"\b(?:product|products|supply|supplies)\b",
+            request.question,
+            re.IGNORECASE,
+        )
+        unsafe_query_text = re.search(
+            r"\b(?:select|insert|update|delete|drop|alter|create|truncate)\b|;|--",
+            request.question,
+            re.IGNORECASE,
+        )
+        if supplier_id and product_lookup and not unsafe_query_text:
+            return GeneratedSQL(
+                sql=(
+                    "SELECT p.product_id, p.name_en, p.name_ar, p.supplier_id "
+                    "FROM ecommerce.products AS p "
+                    "WHERE p.supplier_id = %(supplier_id)s LIMIT 10"
+                ),
+                parameters={"supplier_id": supplier_id.group(1).upper()},
+            )
         schema_text = "\n".join(
             f"ecommerce.{table}: " + ", ".join(columns)
             for table, columns in sorted(SCHEMA_COLUMNS.items())

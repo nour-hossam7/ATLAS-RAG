@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from io import BytesIO
 from pathlib import PurePosixPath
 
+from bidi.algorithm import get_display
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
@@ -88,6 +89,35 @@ def _language_of(text: str) -> str:
     return detect_language(text)
 
 
+def _restore_arabic_visual_order(text: str) -> str:
+    """Restore logical Arabic order in PDFs generated with pre-shaped visual text.
+
+    pypdf's layout extraction preserves the Arabic Indic digit run, but PDFs whose
+    producer stored `get_display` output expose Arabic lines in visual order. Apply
+    the inverse bidi pass line by line so English metadata and numeric runs remain
+    intact.
+    """
+    arabic_ranges = (
+        (0x0600, 0x06FF),
+        (0x0750, 0x077F),
+        (0x08A0, 0x08FF),
+        (0xFB50, 0xFDFF),
+        (0xFE70, 0xFEFC),
+    )
+
+    def contains_arabic(line: str) -> bool:
+        return any(
+            lower <= ord(character) <= upper
+            for character in line
+            for lower, upper in arabic_ranges
+        )
+
+    return "\n".join(
+        get_display(line.strip(), base_dir="R") if contains_arabic(line) else line.strip()
+        for line in text.splitlines()
+    )
+
+
 def parse_pdf(data: bytes) -> ParsedPDF:
     """Extract text independently per page, using layout mode for RTL fidelity."""
 
@@ -104,7 +134,8 @@ def parse_pdf(data: bytes) -> ParsedPDF:
         pages: list[PDFPage] = []
         total_characters = 0
         for page_number, page in enumerate(reader.pages, start=1):
-            text = (page.extract_text(extraction_mode="layout") or "").strip()
+            extracted = page.extract_text(extraction_mode="layout") or ""
+            text = _restore_arabic_visual_order(extracted).strip()
             total_characters += len(text)
             if total_characters > MAX_PDF_TEXT_CHARACTERS:
                 raise PDFIngestionError("pdf_text_too_large", "Extracted PDF text exceeds the configured limit.", 413)
