@@ -244,6 +244,19 @@ def test_shared_supplier_question_requires_two_graph_hops() -> None:
     assert result.steps[1].result_limit == 1
 
 
+def test_eval_0009_conflict_question_expands_retrieval_window() -> None:
+    plan = ready_plan(
+        "general_document",
+        "hybrid_retrieval",
+        steps=(step("hybrid_retrieval", result_limit=1),),
+    )
+    result = QueryPlanner(provider=StubProvider(plan), settings=Settings()).plan(
+        "What is the free standard delivery threshold? The available policy records disagree."
+    )
+
+    assert result.steps[0].result_limit >= 2
+
+
 def test_multistep_dependencies_are_ordered_and_bounded() -> None:
     first = step("knowledge_graph", "step1")
     second = step(

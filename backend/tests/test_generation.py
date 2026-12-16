@@ -114,20 +114,84 @@ def test_grounded_generator_accepts_only_supplied_citations() -> None:
             text="{}",
             structured=GroundedAnswer(
                 status="supported",
-                answer="The fact is supported.",
+                answer="A documented fact.",
                 citations=(Citation(evidence_id=evidence_id, label="document page"),),
                 language="en",
             ),
         )
     )
     answer = GroundedGenerator(provider=provider).generate(
-        question="What fact is known?",
+        question="What is documented?",
         language="en",
         evidence=(item,),
     )
     assert answer.status == "supported"
     assert answer.citations[0].evidence_id == evidence_id
     assert "numeric count field" in (provider.system or "")
+
+
+def test_eval_0010_identifier_echo_is_not_accepted_as_a_supported_answer() -> None:
+    evidence_id = uuid4()
+    item = evidence(uuid4(), evidence_id, "Return record ORD-0002 has status refunded.")
+    provider = StubProvider(
+        GenerationResult(
+            model="qwen3:4b",
+            text="{}",
+            structured=GroundedAnswer(
+                status="supported",
+                answer="ORD-0001",
+                citations=(Citation(evidence_id=evidence_id, label="Returns row"),),
+                language="en",
+            ),
+        )
+    )
+
+    with pytest.raises(GroundedGenerationError, match="no answer fact anchored"):
+        GroundedGenerator(provider=provider).generate(
+            question="Which courier company delivered ORD-0001?",
+            language="en",
+            evidence=(item,),
+        )
+
+
+def test_eval_0009_cited_conflicting_thresholds_cannot_remain_supported() -> None:
+    workspace_id = uuid4()
+    operational_id = uuid4()
+    fixture_id = uuid4()
+    operational = evidence(
+        workspace_id,
+        operational_id,
+        "Standard delivery is free for orders of EGP 2,000 or more.",
+    )
+    fixture = evidence(
+        workspace_id,
+        fixture_id,
+        "Evaluation conflict fixture: standard delivery is free for orders of EGP 1,800 or more.",
+    )
+    provider = StubProvider(
+        GenerationResult(
+            model="qwen3:4b",
+            text="{}",
+            structured=GroundedAnswer(
+                status="supported",
+                answer="The thresholds differ: EGP 2,000 in the operational policy but EGP 1,800 in the conflict fixture.",
+                citations=(
+                    Citation(evidence_id=operational_id, label="Shipping policy"),
+                    Citation(evidence_id=fixture_id, label="Conflict fixture"),
+                ),
+                language="en",
+            ),
+        )
+    )
+
+    answer = GroundedGenerator(provider=provider).generate(
+        question="What is the free standard delivery threshold? The available policy records disagree.",
+        language="en",
+        evidence=(operational, fixture),
+    )
+
+    assert answer.status == "conflicting"
+    assert {citation.evidence_id for citation in answer.citations} == {operational_id, fixture_id}
 
 
 def test_arabic_prompt_directs_model_to_use_direct_arabic_evidence() -> None:

@@ -122,6 +122,17 @@ class QueryPlanner:
         )
         return has_product_id and asks_for_another_product and asks_for_shared_supplier
 
+    @staticmethod
+    def _asks_about_source_disagreement(query: str) -> bool:
+        return bool(
+            re.search(
+                r"\b(?:disagree|disagreement|conflict(?:ing)?|contradict(?:ory|ion)?|inconsistent|differ(?:ent|ence)?)\b|"
+                r"تعارض|متضارب|تناقض|اختلاف",
+                query,
+                re.IGNORECASE,
+            )
+        )
+
     def plan(self, query: str) -> ExecutionPlan:
         if not isinstance(query, str) or not query.strip():
             raise PlanningOutputError("Query must be non-empty.")
@@ -215,6 +226,20 @@ class QueryPlanner:
                             rationale="Search the indexed evidence corpus before determining whether evidence is sufficient.",
                         ),
                     ),
+                }
+            )
+        if self._asks_about_source_disagreement(query):
+            comparison_limit = min(self.settings.retrieval_top_k, 6)
+            plan = plan.model_copy(
+                update={
+                    "steps": tuple(
+                        step.model_copy(
+                            update={"result_limit": max(step.result_limit, comparison_limit)}
+                        )
+                        if step.operation in {"hybrid_retrieval", "dense_retrieval", "bm25_retrieval"}
+                        else step
+                        for step in plan.steps
+                    )
                 }
             )
         if plan.intent == "relationship_multi_hop":

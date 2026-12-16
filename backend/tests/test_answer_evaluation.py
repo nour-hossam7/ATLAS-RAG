@@ -17,6 +17,12 @@ def test_expected_phrase_can_match_supported_source_wording() -> None:
     assert _fact_appears("unused and sealed", "The item must be unused and in its original sealed packaging.")
 
 
+def test_boolean_expected_fact_uses_explicit_lexical_markers() -> None:
+    assert _fact_appears(True, "This is an intentional evaluation conflict fixture.")
+    assert _fact_appears(False, "The discrepancy is not intentional.")
+    assert not _fact_appears(True, "The discrepancy is not intentional.")
+
+
 def test_answer_literal_checks_include_identifiers_and_numbers() -> None:
     assert _answer_literals("PROD-0008 is linked to SUP-0001 and has a 14-day window.") == (
         "PROD-0008",

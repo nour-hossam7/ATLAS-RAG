@@ -35,9 +35,21 @@ def _normalized(value: str) -> str:
 
 
 def _fact_appears(value: Any, text: str) -> bool:
-    if isinstance(value, bool) or value is None:
+    if value is None:
         return False
     normalized_text = _normalized(text)
+    if isinstance(value, bool):
+        if value:
+            if re.search(r"\bnot\s+(?:intentional(?:ly)?|deliberate(?:ly)?|explicit(?:ly)?)\b", normalized_text):
+                return False
+            return re.search(
+                r"\b(?:true|yes|intentional(?:ly)?|deliberate(?:ly)?|explicit(?:ly)?)\b",
+                normalized_text,
+            ) is not None
+        return re.search(
+            r"\b(?:false|no|unintentional|accidental(?:ly)?|not\s+(?:intentional(?:ly)?|deliberate(?:ly)?|explicit(?:ly)?))\b",
+            normalized_text,
+        ) is not None
     if isinstance(value, (int, float)):
         token = str(value)
         return re.search(rf"(?<!\w){re.escape(token)}(?!\w)", normalized_text) is not None
@@ -241,6 +253,17 @@ def run_answer_evaluation(
         values = [item[key] for item in evaluated if isinstance(item.get(key), (int, float))]
         return mean(values) if values else None
 
+    status_counts = {
+        status: sum(item.get("answer_status") == status for item in evaluated)
+        for status in ("supported", "insufficient", "conflicting")
+    }
+    unanswerable_results = [
+        item for item in evaluated if item.get("insufficient_behavior_passed") is not None
+    ]
+    conflict_results = [
+        item for item in evaluated if item.get("conflict_behavior_passed") is not None
+    ]
+
     return {
         "dataset_version": payload["dataset_version"],
         "workspace_id": str(workspace_id),
@@ -251,8 +274,15 @@ def run_answer_evaluation(
         "mean_expected_evidence_coverage": average("expected_evidence_coverage"),
         "mean_expected_fact_support_rate_in_cited_evidence": average("expected_fact_support_rate_in_cited_evidence"),
         "answer_literal_support_pass_rate": average("answer_numeric_or_identifier_literals_supported"),
-        "unanswerable_cases": [item for item in evaluated if item.get("insufficient_behavior_passed") is not None],
-        "conflict_cases": [item for item in evaluated if item.get("conflict_behavior_passed") is not None],
+        "answer_status_counts": status_counts,
+        "unanswerable_insufficient_classification_rate": mean(
+            [bool(item["insufficient_behavior_passed"]) for item in unanswerable_results]
+        ) if unanswerable_results else None,
+        "conflict_classification_rate": mean(
+            [bool(item["conflict_behavior_passed"]) for item in conflict_results]
+        ) if conflict_results else None,
+        "unanswerable_cases": unanswerable_results,
+        "conflict_cases": conflict_results,
         "cases": case_results,
         "limitations": [
             "Literal and expected-fact checks are deterministic lexical checks, not semantic entailment or a complete hallucination detector.",
