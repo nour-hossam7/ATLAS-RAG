@@ -7,8 +7,6 @@
 
 <p align="center">
   <a href="https://drive.google.com/file/d/1XLfrpTZS0PJXK3BPF7uTv8CEr8sFAQCH/view?usp=sharing">▶ Watch the project demo</a>
-  ·
-  <a href="https://github.com/nour-hossam7/ATLAS-RAG">GitHub Repository</a>
 </p>
 
 ---
