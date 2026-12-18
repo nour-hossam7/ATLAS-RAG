@@ -1,76 +1,166 @@
-# ELORA
+# ELORA — Evidence-Grounded Bilingual AI Knowledge Platform
 
-**Your Knowledge. One Intelligence.**
-*Connect knowledge. Discover answers. Think deeper.*
+<p align="center">
+  <strong>Ask your knowledge. Get answers backed by evidence.</strong><br/>
+  A local-first, bilingual (Arabic/English) RAG platform for searching across documents, spreadsheets, and structured databases.
+</p>
 
-ELORA is an intelligent, local-first, bilingual (Arabic and English), multi-source knowledge and reasoning platform. It combines PDF and Excel ingestion, local multilingual E5 embeddings, PostgreSQL/pgvector dense search, PostgreSQL-backed BM25, reciprocal-rank fusion, evidence-linked graph traversal, and validated read-only SQL queries. The application API is FastAPI (`atlas_rag`); the workspace UI is Next.js with English and Arabic direction support.
+<p align="center">
+  <a href="https://drive.google.com/file/d/1XLfrpTZS0PJXK3BPF7uTv8CEr8sFAQCH/view?usp=sharing">▶ Watch the project demo</a>
+  ·
+  <a href="https://github.com/nour-hossam7/ATLAS-RAG">GitHub Repository</a>
+</p>
 
-## Local development
+---
 
-Use Python 3.12 and the repository virtual environment. Copy `.env.example` to `.env` and set the local PostgreSQL and Ollama settings for your machine. Keep `.env` private. The Docker Compose database service is intended for local development; Docker Engine must be available before starting it.
+## Overview
 
-Configuration names include `ATLAS_ENVIRONMENT`, `ATLAS_LOG_LEVEL`, `ATLAS_API_PREFIX`, `ATLAS_DATABASE_URL`, `POSTGRES_PASSWORD`, `ATLAS_SOURCE_OWNER_DATABASE_URL`, `ATLAS_SOURCE_READER_DATABASE_URL`, `ATLAS_OLLAMA_BASE_URL`, and `ATLAS_OLLAMA_MODEL`. Optional model settings use the `ATLAS_EMBEDDING_` prefix. The source database uses separate read-only credentials.
+ELORA is a bilingual AI knowledge workspace designed to make information distributed across different sources easier to search, understand, and verify.
 
-```powershell
-Copy-Item .env.example .env
-docker compose up -d postgres
-Set-Location backend
-..\.venv\Scripts\python.exe -m alembic upgrade head
-..\.venv\Scripts\python.exe -m uvicorn atlas_rag.main:app --host 127.0.0.1 --port 8000
-```
+Instead of returning an answer without context, ELORA follows a retrieval-augmented workflow: it searches connected knowledge sources, assembles relevant evidence, generates an answer, and validates whether the answer is actually supported. When the available evidence is insufficient, the system can communicate that limitation rather than presenting an unsupported claim as fact.
 
-In a second terminal:
+The platform supports questions in **Arabic and English** and is designed around a **local-first** architecture using locally hosted language-model inference.
 
-```powershell
-Set-Location frontend
-npm ci
-npm run dev
-```
+## Demo
 
-The frontend runs at `http://127.0.0.1:3000`; the API runs at `http://127.0.0.1:8000`. API docs are available at `/docs`. Health check: `GET /api/v1/health`.
+**[Watch the full video demonstration on Google Drive](https://drive.google.com/file/d/1XLfrpTZS0PJXK3BPF7uTv8CEr8sFAQCH/view?usp=sharing)**
 
-## Workspace API
+The demo walks through the ELORA interface and representative question-answering workflows.
 
-The versioned API supports workspace listing/creation, PDF and Excel file uploads, read-only PostgreSQL source attachment and schema inspection, ingestion job status, evidence detail, bounded graph reads, and asynchronous question runs.
+## Screenshots
 
-- `GET/POST /api/v1/workspaces`
-- `GET /api/v1/workspaces/{workspace_id}/sources`
-- `POST /api/v1/workspaces/{workspace_id}/sources/files`
-- `POST /api/v1/workspaces/{workspace_id}/sources/postgresql`
-- `GET /api/v1/sources/{source_id}/inspect`
-- `GET /api/v1/jobs/{job_id}`
-- `GET /api/v1/workspaces/{workspace_id}/evidence/{evidence_id}`
-- `GET /api/v1/workspaces/{workspace_id}/graph`
-- `POST /api/v1/ask` or `POST /api/v1/workspaces/{workspace_id}/query-runs`
-- `GET /api/v1/query-runs/{run_id}` and `/steps`
-- WebSocket `/api/v1/query-runs/{run_id}/events?after={sequence}`
+### ELORA workspace
 
-External SQL sources use a read-only credential and an allowlisted, validated `SELECT` path; they are separate from the ELORA application database. The configured Ollama model provides query planning and grounded generation. Local E5 embeddings use the pinned multilingual E5 Small model; retrieval works independently of a locally hosted LLM.
+![ELORA workspace](docs/images/01-elora-workspace.webp)
 
-## Evaluation and verification
+### Arabic question with a grounded answer
 
-From `backend`, run the backend tests with the project interpreter:
+![Arabic grounded answer](docs/images/02-arabic-grounded-answer.webp)
 
-```powershell
-..\.venv\Scripts\python.exe -m pytest -q
-```
+### English question and structured-data answer
 
-Retrieval evaluation uses persisted workspace evidence and the versioned synthetic evaluation cases:
+![English SQL answer](docs/images/03-english-sql-answer.webp)
 
-```powershell
-..\.venv\Scripts\python.exe -m atlas_rag.evaluation.retrieval --workspace-id <workspace-uuid> --k 1,3,5,10
-```
+### Execution timeline and retrieval stages
 
-The latest local retrieval evaluation covered six labeled cases per method. Hybrid retrieval measured Recall@10 1.00, MRR 0.704, and NDCG@10 0.767; dense measured 1.00, 0.564, and 0.659; BM25 measured 0.833, 0.440, and 0.532. Three labeled cases could not be evaluated because expected SQL evidence was absent; two additional cases have no relevance labels. These metrics are a small synthetic-set check, not a broad quality claim.
+![Execution timeline](docs/images/04-execution-timeline.webp)
 
-Persisted answer and citation checks use exact questions from the same cases and do not issue model or source-database queries:
+### Source management and ingestion
 
-```powershell
-..\.venv\Scripts\python.exe -m atlas_rag.evaluation.answers --workspace-id <workspace-uuid>
-```
+![Sources management](docs/images/05-sources-management.webp)
 
-The persisted answer/citation evaluator now reports source-citation integrity, expected-evidence coverage, answer-status counts, insufficient/conflict classification rates, expected-fact coverage in cited evidence, and literal support separately. For the mixed workspace, EVAL-0009 and EVAL-0010: citation integrity was 1.00 (two canonical citations for the conflict answer; the insufficient answer correctly had no citations), expected-evidence coverage was 1.00 for EVAL-0009, expected-fact coverage was 1.00 for its three lexical facts, conflict classification passed, and the unanswerable insufficient classification passed. For Arabic EVAL-0004 in its isolated workspace, citation integrity and expected-evidence coverage were 1.00; expected-fact coverage was 0.50 because the case also lists an item-condition fact beyond the question. These are deterministic lexical checks, not semantic entailment or a complete hallucination detector.
+## Key Features
 
-## Current limitations
+- **Bilingual question answering:** Ask questions in Arabic or English, with RTL/LTR interface support.
+- **Multi-source knowledge ingestion:** Work with PDF documents, Excel workbooks, and PostgreSQL sources.
+- **Hybrid retrieval:** Combine semantic (dense-vector) retrieval with keyword-based retrieval to improve evidence discovery.
+- **Evidence-grounded generation:** Generate answers using retrieved context and distinguish retrieved items from citations that support the final answer.
+- **Evidence validation:** Identify supported, partially supported, and insufficient-evidence responses instead of treating every retrieved result as proof.
+- **Structured data querying:** Support structured questions through a Text-to-SQL workflow with read-only database access.
+- **Knowledge graph exploration:** Inspect entities and their relationships.
+- **Execution visibility:** Follow the stages of a query through the execution timeline.
+- **Source traceability:** Inspect evidence metadata and source locations.
+- **Local-first inference:** Use Ollama-hosted local language models rather than requiring a hosted LLM API for generation.
 
-Scanned PDFs are reported as requiring OCR; OCR is not implemented. Retrieval evaluation is limited by missing SQL labels/evidence in the local corpus. Real Ollama runs verified Arabic EVAL-0004 as supported with a Page 1 citation; EVAL-0009 as conflicting with both policy citations; and EVAL-0010 as insufficient with no citations. A real multi-hop run traversed two graph hops, used the graph result as a dependency for policy retrieval, and returned three canonical citations across both SQL product records and the returns policy. The Next.js production build and API/UI connectivity pass. Browser interaction could not be verified because browser automation failed to initialize in this environment; manual verification remains pending in `PROGRESS.md`.
+## How It Works
+
+1. **Ask:** The user submits a question in Arabic or English.
+2. **Plan:** The backend determines the appropriate retrieval path for the question.
+3. **Retrieve:** ELORA searches relevant sources using hybrid retrieval and structured-data paths where applicable.
+4. **Assemble context:** Relevant evidence is collected and prepared for generation.
+5. **Generate:** The local language model drafts an answer grounded in the retrieved context.
+6. **Validate:** The system checks whether the answer is supported by the available evidence and exposes supporting citations when available.
+
+> Retrieval does not automatically mean that a result supports the answer. ELORA treats retrieved context and validated supporting citations as separate concepts.
+
+## Supported Source Types
+
+| Source | Role |
+|---|---|
+| PDF | Extract searchable document text and retain source-location metadata. |
+| Excel | Ingest workbook content while preserving sheet and row context. |
+| PostgreSQL | Inspect and query structured data through a read-only connection. |
+
+## Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | Next.js, React, TypeScript |
+| Backend | Python, FastAPI |
+| Data & vector storage | PostgreSQL, pgvector |
+| Embeddings | Multilingual E5 |
+| Local LLM runtime | Ollama |
+| Language model | Qwen3 4B |
+| Retrieval | Dense retrieval, BM25, Reciprocal Rank Fusion (RRF) |
+| Additional capabilities | Text-to-SQL, Knowledge Graph, evidence validation |
+
+## Engineering Challenges
+
+Some of the most important engineering work involved making retrieval dependable across different languages and source formats:
+
+- **Arabic text handling:** PDF extraction and Arabic text normalization required attention to character order, diacritics, and spelling variations to improve retrieval quality.
+- **Arabic/English retrieval consistency:** Different writing conventions and mixed-language content made it important to combine semantic and lexical retrieval.
+- **Evidence quality:** A retrieved chunk is not necessarily proof. The validation workflow distinguishes contextual results from evidence that actually supports an answer.
+- **Structured and unstructured data:** PDF, Excel, and PostgreSQL require different ingestion and retrieval strategies while preserving traceability.
+- **Transparent execution:** The execution timeline and evidence panel make the retrieval and validation process easier to inspect.
+
+## Example Evaluation Scenarios
+
+The project was exercised with representative questions such as:
+
+- Asking in Arabic about a store policy and checking the supporting document citation.
+- Asking in English about an order and retrieving the related customer and order information from structured data.
+- Asking questions that require relationships between products, suppliers, or customers.
+- Asking for information that is not present in the available evidence and checking that the system does not invent an answer.
+
+The screenshots above show examples from the running application. Results depend on the currently connected sources and indexed workspace data.
+
+## Running Locally
+
+The repository contains the application source code and setup files. To run the project locally, follow the setup instructions and environment requirements documented in the repository.
+
+At a high level, the application requires:
+
+- Python environment for the FastAPI backend.
+- Node.js environment for the Next.js frontend.
+- PostgreSQL with the required vector extension.
+- Ollama with the configured local model.
+- Environment configuration for the database and local services.
+
+**Important:** Configure your own local environment variables. Do not commit `.env` files, passwords, API keys, database credentials, or private source data.
+
+## Current Scope and Limitations
+
+- Scanned/image-only PDFs require OCR before their contents can be searched reliably.
+- Retrieval quality depends on source quality, extraction quality, chunking, and the indexed content.
+- Local model speed and capacity depend on the available hardware.
+- The system should be evaluated on a larger and more diverse dataset before making production-level accuracy claims.
+
+## Future Improvements
+
+- Add OCR support for scanned PDFs.
+- Expand bilingual evaluation datasets and regression tests.
+- Improve reranking and retrieval evaluation on larger datasets.
+- Extend access control, workspace governance, and multi-tenant capabilities.
+- Improve observability and performance for larger knowledge collections.
+
+## Project Goals
+
+ELORA explores how a practical RAG system can move beyond simple chatbot responses toward **traceable, inspectable, and evidence-grounded answers** across multiple data sources and two languages.
+
+---
+
+## Author
+
+**Nour Hossam**  
+Computer Science Student | AI & RAG Engineering
+
+- GitHub: [nour-hossam7](https://github.com/nour-hossam7)
+- Project repository: [ATLAS-RAG](https://github.com/nour-hossam7/ATLAS-RAG)
+- Demo video: [Watch ELORA](https://drive.google.com/file/d/1XLfrpTZS0PJXK3BPF7uTv8CEr8sFAQCH/view?usp=sharing)
+
+---
+
+<p align="center">
+  <sub>Built as an engineering project focused on bilingual retrieval, local AI, and verifiable answers.</sub>
+</p>
